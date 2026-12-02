@@ -1,12 +1,14 @@
 {
-  "name": "shiplock-mcp",
-  "version": "0.3.0",
-  "description": "MCP server for ShipLock: pull your app's security findings and fixes into your coding agent (Claude Code, Cursor, Codex).",
+  "name": "shiplock",
+  "version": "0.4.0",
+  "description": "ShipLock in your terminal: sign in, connect a GitHub repository and give your coding agent (Claude Code, Cursor, Codex) its security findings over MCP. ShipLock writes no code.",
   "type": "module",
   "bin": {
+    "shiplock": "cli.mjs",
     "shiplock-mcp": "index.mjs"
   },
   "files": [
+    "cli.mjs",
     "index.mjs"
   ],
   "engines": {

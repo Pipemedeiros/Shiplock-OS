@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // ShipLock MCP server (stdio). Runs on the developer's machine and exposes their
-// ShipLock security findings + fixes to their coding agent (Claude Code, Cursor,
-// Codex). Thin wrapper over /api/mcp/*, authenticated with a ShipLock PAT
-// (SHIPLOCK_TOKEN). Read tools, plus polling ShipLock intelligence tasks and
-// submitting a proposal for one (AGENTS.md, approved 2026-09-23). ShipLock
-// verifies every proposal against GitHub and only stores it. This server cannot
-// initiate a scan, write a file or merge. It can ask ShipLock for a finding's
-// fix PR only where the customer turned agent pull requests on for that
-// repository in the dashboard (103, Felipe 2026-10-15); ShipLock never merges.
+// ShipLock security findings and fix guidance to their coding agent (Claude
+// Code, Cursor, Codex). Thin wrapper over /api/mcp/*, authenticated with a
+// ShipLock token: SHIPLOCK_TOKEN, or the one `shiplock init` saved in the
+// user's config directory. Read tools, polling ShipLock intelligence tasks and
+// submitting a proposal for one; ShipLock verifies every proposal against
+// GitHub and only stores it. This server cannot start a scan, write a file,
+// open a pull request or merge: ShipLock writes no code (2026-12-02).
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { readToken } from "./cli.mjs";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
@@ -18,10 +18,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 
 const BASE = (process.env.SHIPLOCK_URL || "https://shiplock.dev").replace(/\/+$/, "");
-const TOKEN = process.env.SHIPLOCK_TOKEN;
+const TOKEN = process.env.SHIPLOCK_TOKEN || readToken(BASE);
 
 async function api(path, init = {}) {
-  if (!TOKEN) throw new Error("SHIPLOCK_TOKEN is not set. Generate one in your ShipLock dashboard.");
+  if (!TOKEN) throw new Error("Not signed in. Run `npx shiplock init` in this repository, or set SHIPLOCK_TOKEN.");
   const res = await fetch(`${BASE}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json", ...(init.headers || {}) },
