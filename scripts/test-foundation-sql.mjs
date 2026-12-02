@@ -1846,5 +1846,42 @@ try {
       assert.equal((await db.query("select has_table_privilege($1,'public.cli_logins','select') ok",[role])).rows[0].ok,false,`${role} reads no login`);
     }
   });
+  // 116 (Felipe 2026-12-02): terminal sign-in the way Claude Code does it.
+  // The signed-in customer clicks Authorize; ShipLock stores a hashed code
+  // bound to the CLI's PKCE challenge; the CLI redeems it once, within five
+  // minutes, with the matching challenge. The 115 device flow is gone.
+  await check("CLI codes are hashed, PKCE bound, redeemed once and service only (116)", async () => {
+    await db.exec("reset role");
+    await db.exec(await readFile(new URL("../supabase/migrations/116_cli_auth_codes.sql", import.meta.url), "utf8"));
+    for (const fn of ["start_cli_login","approve_cli_login","claim_cli_login"])
+      assert.equal((await db.query("select count(*)::int n from pg_proc where proname=$1",[fn])).rows[0].n,0,`${fn} dropped`);
+    assert.equal((await db.query("select to_regclass('public.cli_logins') t")).rows[0].t,null,"device flow table dropped");
+    const h=(c)=>c.repeat(64), ch=(c)=>c.repeat(43);
+    await db.exec("set role service_role");
+    const issue=(user,hash,challenge,client="Felipe's laptop")=>db.query("select public.issue_cli_code($1,$2,$3,$4)",[user,hash,challenge,client]);
+    const redeem=(hash,challenge)=>db.query("select * from public.redeem_cli_code($1,$2)",[hash,challenge]).then((r)=>r.rows[0] ?? null);
+    await issue(u1,h("a"),ch("A"));
+    await assert.rejects(issue(u1,"not-a-hash",ch("B")));        // only a SHA-256 is stored
+    await assert.rejects(issue(u1,h("b"),"short"));              // a real S256 challenge
+    await assert.rejects(issue(u1,h("a"),ch("C")));              // a code is unique
+    assert.equal(await redeem(h("a"),ch("Z")),null);             // a wrong verifier redeems nothing
+    assert.deepEqual(await redeem(h("a"),ch("A")),{user_id:u1,client_name:"Felipe's laptop"});
+    assert.equal(await redeem(h("a"),ch("A")),null);             // once
+    assert.equal(await redeem(h("c"),ch("A")),null);             // unknown
+    await issue(u1,h("d"),ch("D"));
+    await db.exec("reset role");
+    await db.query("update public.cli_auth_codes set expires_at=now()-interval '1 second' where code_hash=$1",[h("d")]);
+    await db.exec("set role service_role");
+    assert.equal(await redeem(h("d"),ch("D")),null);             // expired
+    for (let i=0;i<19;i++) await issue(u2,(i.toString(16).padStart(2,"0")).repeat(32),ch("E"));
+    await issue(u2,h("e"),ch("E"));
+    await assert.rejects(issue(u2,h("f"),ch("E")),/too many open sign-ins/); // twenty open per account
+    await db.exec("reset role");
+    for (const role of ["anon","authenticated"]) {
+      for (const fn of ["issue_cli_code(uuid,text,text,text)","redeem_cli_code(text,text)"])
+        assert.equal((await db.query("select has_function_privilege($1,$2,'execute') ok",[role,`public.${fn}`])).rows[0].ok,false,`${role} ${fn}`);
+      assert.equal((await db.query("select has_table_privilege($1,'public.cli_auth_codes','select') ok",[role])).rows[0].ok,false,`${role} reads no code`);
+    }
+  });
   console.log(`${checks} SQL checks passed. Single-connection PostgreSQL WASM; multi-session contention and hosted Supabase remain unverified.`);
 } finally { await db.close(); }

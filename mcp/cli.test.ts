@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,25 +47,59 @@ describe("mergeMcpConfig", () => {
 });
 
 describe("login", () => {
-  it("shows the code and the page, polls until approved, and returns the token", async () => {
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(json(200, { deviceCode: "D".repeat(43), userCode: "ABCD2345", verificationUrl: `${BASE}/cli`, interval: 0, expiresIn: 600 }))
-      .mockResolvedValueOnce(json(202, { status: "pending" }))
-      .mockResolvedValueOnce(json(200, { token: "shiplock_pat_new" }));
-    const say = vi.fn();
+  const minted = () => vi.fn().mockResolvedValue(json(200, { token: "shiplock_pat_new" }));
+  const linkOf = (open: ReturnType<typeof vi.fn>) => new URL(open.mock.calls[0][0]);
+  const never = () => ({ promise: new Promise<string>(() => {}), cancel: () => {} });
+
+  it("opens the consent page with a PKCE challenge, takes the code from the loopback callback, and redeems it with the verifier", async () => {
+    const fetch = minted();
     const open = vi.fn();
-    expect(await login({ base: BASE, client: "laptop", fetch, say, open })).toBe("shiplock_pat_new");
-    expect(say.mock.calls.flat().join("\n")).toMatch(/ABCD-2345/);
-    expect(open).toHaveBeenCalledWith(`${BASE}/cli`);
-    expect(fetch.mock.calls[0][0]).toBe(`${BASE}/api/cli/login`);
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ deviceCode: "D".repeat(43) });
+    const pending = login({ base: BASE, client: "laptop", fetch, open, say: () => {}, ask: never, remote: false });
+    await vi.waitFor(() => expect(open).toHaveBeenCalled());
+    const link = linkOf(open);
+    expect(`${link.origin}${link.pathname}`).toBe(`${BASE}/cli`);
+    expect(link.searchParams.get("client")).toBe("laptop");
+    expect(link.searchParams.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(link.searchParams.has("code")).toBe(false);
+    const port = link.searchParams.get("port"), state = link.searchParams.get("state");
+    // A callback with the wrong state is ignored.
+    expect((await globalThis.fetch(`http://127.0.0.1:${port}/callback?code=x&state=wrong`)).status).toBe(400);
+    const page = await globalThis.fetch(`http://127.0.0.1:${port}/callback?code=${"c".repeat(43)}&state=${state}`);
+    expect(await page.text()).toMatch(/return to your terminal/);
+    expect(await pending).toBe("shiplock_pat_new");
+    const sent = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(fetch.mock.calls[0][0]).toBe(`${BASE}/api/cli/token`);
+    expect(sent.code).toBe("c".repeat(43));
+    expect(createHash("sha256").update(sent.verifier).digest("base64url")).toBe(link.searchParams.get("challenge"));
   });
 
-  it("stops with the server's reason when the sign-in expires", async () => {
-    const fetch = vi.fn()
-      .mockResolvedValueOnce(json(200, { deviceCode: "D".repeat(43), userCode: "ABCD2345", verificationUrl: `${BASE}/cli`, interval: 0, expiresIn: 600 }))
-      .mockResolvedValueOnce(json(410, { error: "This sign-in expired or was already used. Run the command again." }));
-    await expect(login({ base: BASE, client: "laptop", fetch, say: () => {}, open: () => {} })).rejects.toThrow(/expired/);
+  it("stops when the browser cancels", async () => {
+    const open = vi.fn();
+    const pending = login({ base: BASE, client: "laptop", fetch: minted(), open, say: () => {}, ask: never, remote: false });
+    await vi.waitFor(() => expect(open).toHaveBeenCalled());
+    const link = linkOf(open);
+    const outcome = expect(pending).rejects.toThrow(/cancelled/);
+    await globalThis.fetch(`http://127.0.0.1:${link.searchParams.get("port")}/callback?error=access_denied&state=${link.searchParams.get("state")}`);
+    await outcome;
+  });
+
+  it("over SSH prints the link without a port and takes a pasted code", async () => {
+    const fetch = minted();
+    const open = vi.fn();
+    const said: string[] = [];
+    const token = await login({ base: BASE, client: "box", fetch, open, say: (s: string) => said.push(s), remote: true,
+      ask: () => ({ promise: Promise.resolve("p".repeat(43)), cancel: () => {} }) });
+    expect(token).toBe("shiplock_pat_new");
+    expect(open).not.toHaveBeenCalled();
+    const link = said.join("\n").match(/https:\/\/shiplock\.dev\/cli\?\S+/)![0];
+    expect(new URL(link).searchParams.has("port")).toBe(false);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).code).toBe("p".repeat(43));
+  });
+
+  it("stops with the server's reason when the code is refused", async () => {
+    const fetch = vi.fn().mockResolvedValue(json(400, { error: "This sign-in expired or was already used. Run the command again." }));
+    await expect(login({ base: BASE, client: "x", fetch, open: () => {}, say: () => {}, remote: true,
+      ask: () => ({ promise: Promise.resolve("p".repeat(43)), cancel: () => {} }) })).rejects.toThrow(/expired/);
   });
 });
 

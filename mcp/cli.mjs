@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // shiplock: the terminal entrance (Felipe 2026-12-02, onboarding happens in
-// the terminal). `shiplock init` signs this terminal in, checks the GitHub
+// the terminal). `shiplock init` signs this terminal in the way Claude Code
+// does (browser, Authorize, back to the terminal), checks the GitHub
 // repository is connected, and adds ShipLock to the repository's .mcp.json
 // so the coding agent can use it. The token is stored in the user's config
 // directory with mode 600, never in the repository. ShipLock writes no code.
 import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createInterface } from "node:readline";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +18,23 @@ export const DEFAULT_BASE = "https://shiplock.dev";
 const trim = (url) => url.replace(/\/+$/, "");
 const configDir = () => process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ShipLock's look in the terminal: v3 bronze for the accent, dim for the
+// quiet parts. Plain text when piped or when NO_COLOR is set.
+const tty = process.stdout.isTTY && !process.env.NO_COLOR;
+const paint = (open) => (s) => (tty ? `\x1b[${open}m${s}\x1b[0m` : s);
+const bronze = paint("38;2;201;169;97");
+const dim = paint("2");
+const bold = paint("1");
+const ok = (s) => `${bronze("✓")} ${s}`;
+
+function banner() {
+  const lines = [`${bronze("◆")} ${bold("Welcome to ShipLock")}`, "", dim("  Security checks your coding agent works"), dim("  through. ShipLock writes no code.")];
+  const width = 44;
+  // eslint-disable-next-line no-control-regex
+  const pad = (s) => s + " ".repeat(Math.max(0, width - s.replace(/\x1b\[[0-9;]*m/g, "").length));
+  return [bronze(`╭${"─".repeat(width + 2)}╮`), ...lines.map((l) => `${bronze("│")} ${pad(l)} ${bronze("│")}`), bronze(`╰${"─".repeat(width + 2)}╯`)].join("\n");
+}
 
 /** owner/name from a GitHub remote URL, or null for any other host. */
 export function githubRepository(remote) {
@@ -63,23 +84,94 @@ async function post(fetchImpl, url, body) {
   return { status: res.status, body: await res.json().catch(() => ({})) };
 }
 
-/** Device sign-in: show a code, the customer types it on shiplock.dev/cli, poll for the token. */
-export async function login({ base, client, fetch: fetchImpl = fetch, say = console.log, open = openBrowser }) {
-  const start = await post(fetchImpl, `${trim(base)}/api/cli/login`, { client });
-  if (start.status !== 200) throw new Error(start.body.error || `ShipLock could not start a sign-in (${start.status}).`);
-  const { deviceCode, userCode, verificationUrl, interval, expiresIn } = start.body;
-  say(`\nOpen ${verificationUrl} and enter this code:\n\n    ${userCode.slice(0, 4)}-${userCode.slice(4)}\n`);
-  say("Only you should enter it. Waiting for your approval...");
-  open(verificationUrl);
-  const deadline = Date.now() + expiresIn * 1000;
-  while (Date.now() < deadline) {
-    await sleep(interval * 1000);
-    const poll = await post(fetchImpl, `${trim(base)}/api/cli/login/poll`, { deviceCode });
-    if (poll.status === 202) continue;
-    if (poll.status === 200 && typeof poll.body.token === "string") return poll.body.token;
-    throw new Error(poll.body.error || `Sign-in failed (${poll.status}).`);
+const CODE = /^[A-Za-z0-9_-]{43}$/;
+const SIGN_IN_MS = 10 * 60 * 1000;
+
+const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>ShipLock</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1b2d;color:#dbe3ee;font:16px system-ui,sans-serif">
+<p><span style="color:#c9a961">&#9670;</span> Signed in to ShipLock. You can close this tab and return to your terminal.</p></body>`;
+
+/** The loopback listener the browser returns to (RFC 8252): 127.0.0.1, a
+ * free port, one path, and only a callback carrying this sign-in's state. */
+function listen(state) {
+  return new Promise((ready, failed) => {
+    let settle;
+    const code = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+    code.catch(() => {});
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (url.pathname !== "/callback" || url.searchParams.get("state") !== state) {
+        res.writeHead(400, { "content-type": "text/plain" }).end("Not this sign-in.");
+        return;
+      }
+      if (url.searchParams.get("error")) {
+        res.writeHead(200, { "content-type": "text/plain" }).end("Cancelled. Nothing was authorized.");
+        settle.reject(new Error("Sign-in was cancelled in the browser."));
+        return;
+      }
+      const value = url.searchParams.get("code") ?? "";
+      if (!CODE.test(value)) { res.writeHead(400, { "content-type": "text/plain" }).end("Invalid code."); return; }
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(DONE_PAGE);
+      settle.resolve(value);
+    });
+    server.on("error", failed);
+    server.listen(0, "127.0.0.1", () => ready({ port: server.address().port, code, close: () => server.close() }));
+  });
+}
+
+/** "Paste code here if prompted >", as Claude Code asks: the fallback when the
+ * browser runs on another machine. Cancelled once the callback wins. */
+export function askForCode() {
+  if (!process.stdin.isTTY) return { promise: new Promise(() => {}), cancel: () => {} };
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const promise = new Promise((resolve) => {
+    const prompt = () => rl.question(`${dim("Paste code here if prompted")} ${bronze(">")} `, (answer) => {
+      const value = answer.trim();
+      if (CODE.test(value)) resolve(value);
+      else { if (value) console.log("That code is not complete. Copy it again from the browser."); prompt(); }
+    });
+    prompt();
+  });
+  return { promise, cancel: () => rl.close() };
+}
+
+/** A terminal over SSH cannot receive the browser's callback. */
+function isRemote() { return Boolean(process.env.SSH_CONNECTION || process.env.SSH_TTY); }
+
+/** Browser sign-in, the way Claude Code does it: OAuth's authorization code
+ * with PKCE. The link carries only the S256 challenge; the code comes back to
+ * a 127.0.0.1 listener, or is pasted; the verifier redeems it once. */
+export async function login({ base, client, fetch: fetchImpl = fetch, say = console.log, open = openBrowser, ask = askForCode, remote = isRemote() }) {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const state = randomBytes(16).toString("base64url");
+  const loopback = remote ? null : await listen(state).catch(() => null);
+  const url = `${trim(base)}/cli?${new URLSearchParams({ challenge, state, client, ...(loopback ? { port: String(loopback.port) } : {}) })}`;
+  if (loopback) {
+    say(`${dim("Opening your browser to sign in...")}\n${dim("Browser didn't open? Use the URL below to sign in:")}\n\n${url}\n`);
+    open(url);
+  } else {
+    say(`${dim("Open this URL in a browser to sign in, then paste the code it shows:")}\n\n${url}\n`);
   }
-  throw new Error("The sign-in expired. Run the command again.");
+  const pasted = ask();
+  let timer;
+  try {
+    const code = await Promise.race([
+      ...(loopback ? [loopback.code] : []),
+      pasted.promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("The sign-in expired. Run the command again.")), SIGN_IN_MS); }),
+    ]);
+    const res = await fetchImpl(`${trim(base)}/api/cli/token`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, verifier }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.status !== 200 || typeof body.token !== "string") throw new Error(body.error || `Sign-in failed (${res.status}).`);
+    return body.token;
+  } finally {
+    clearTimeout(timer);
+    pasted.cancel();
+    loopback?.close();
+  }
 }
 
 /** Whether ShipLock reads this repository, from the same context the agent gets. */
@@ -105,26 +197,30 @@ function git(args) {
   try { return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
 }
 
+async function signIn(base) {
+  const token = await login({ base, client: hostname().slice(0, 60) || "A terminal" });
+  saveToken(base, token);
+  console.log(`\n${ok("Signed in")} ${dim("(token saved in your config directory, never in the repository)")}`);
+  return token;
+}
+
 async function init(base) {
   const root = git(["rev-parse", "--show-toplevel"]);
   if (!root) throw new Error("Run shiplock init inside a git repository.");
   const repository = githubRepository(git(["remote", "get-url", "origin"]) ?? "");
   if (!repository) throw new Error("This repository has no GitHub remote named origin. ShipLock reads repositories through GitHub.");
-  console.log(`ShipLock for ${repository}\n`);
+  console.log(`${banner()}\n\n ${dim("Repository")} ${bold(repository)}\n`);
 
   let token = readToken(base);
   let status = token ? await repositoryStatus({ base, token, repository }) : { state: "signed_out" };
   if (status.state === "signed_out") {
-    console.log("1. Sign in");
-    token = await login({ base, client: hostname().slice(0, 60) || "A terminal" });
-    saveToken(base, token);
-    console.log("Signed in. The token is saved in your config directory, not in this repository.\n");
+    token = await signIn(base);
     status = await repositoryStatus({ base, token, repository });
-  } else console.log("1. Sign in: already signed in.");
+  } else console.log(ok("Signed in"));
 
   if (status.state === "not_selected") {
-    console.log(`2. Connect ${repository}`);
-    console.log("Install the ShipLock GitHub App on it and select it. Opening ShipLock...");
+    console.log(`\n${bronze("◆")} Connect ${repository}: install the ShipLock GitHub App on it and select it.`);
+    console.log(dim("Opening ShipLock in your browser. Waiting..."));
     openBrowser(`${trim(base)}/onboarding`);
     const deadline = Date.now() + 15 * 60 * 1000;
     while (status.state === "not_selected" && Date.now() < deadline) {
@@ -132,20 +228,21 @@ async function init(base) {
       status = await repositoryStatus({ base, token, repository });
     }
     if (status.state !== "selected") throw new Error(`${repository} is not selected yet. Finish in the browser, then run shiplock init again.`);
-    console.log("Connected.\n");
-  } else console.log(`2. Connect ${repository}: connected.`);
+  }
+  console.log(ok(`${repository} connected`));
 
   const file = join(root, ".mcp.json");
   const merged = mergeMcpConfig(existsSync(file) ? readFileSync(file, "utf8") : null);
   writeFileSync(file, JSON.stringify(merged, null, 2) + "\n");
-  console.log("3. Agent: added ShipLock to .mcp.json (no token in it, safe to commit).");
+  console.log(`${ok("Added ShipLock to .mcp.json")} ${dim("(no token in it, safe to commit)")}`);
 
   const loop = status.context?.loop ?? [];
   if (loop.length) {
-    console.log("\nWhere ShipLock is:");
-    for (const stage of loop) console.log(`  ${stage.stage}: ${stage.headline ?? stage.state}`);
+    console.log("");
+    const wide = Math.max(...loop.map((stage) => stage.stage.length));
+    for (const stage of loop) console.log(`  ${dim(stage.stage.padEnd(wide))}  ${stage.headline ?? stage.state}`);
   }
-  console.log("\nNext: open your coding agent here and ask it to check ShipLock's findings. ShipLock checks every pull request.");
+  console.log(`\n${bronze("◆")} Open your coding agent here and ask it to check ShipLock's findings.\n  ${dim("ShipLock checks every pull request.")}`);
 }
 
 const HELP = `shiplock: security checks your coding agent works through
@@ -161,7 +258,7 @@ export async function main(argv) {
   const base = trim(process.env.SHIPLOCK_URL || DEFAULT_BASE);
   const command = argv[0] ?? "help";
   if (command === "init") return init(base);
-  if (command === "login") { saveToken(base, await login({ base, client: hostname().slice(0, 60) || "A terminal" })); console.log("Signed in."); return; }
+  if (command === "login") { await signIn(base); return; }
   if (command === "logout") { console.log(forgetToken(base) ? "Signed out. Revoke the token in Settings to end it everywhere." : "Not signed in."); return; }
   if (command === "mcp") { await import("./index.mjs"); return; }
   console.log(HELP);

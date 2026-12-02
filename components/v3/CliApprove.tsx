@@ -2,66 +2,95 @@
 
 import { useState } from "react";
 
-const FULL = /^[A-HJ-NP-Z2-9]{8}$/;
-const full = (code: string) => FULL.test(code.replace(/[\s-]/g, "").toUpperCase());
+/** Where the browser hands the code back: the terminal's own loopback
+ * listener, never another host (the port comes from the CLI's link). */
+export function callbackUrl(port: number, state: string, result: { code: string } | { error: string }): string {
+  const params = new URLSearchParams({ ...result, state });
+  return `http://127.0.0.1:${port}/callback?${params}`;
+}
 
-/** Approving a terminal sign-in (migration 115): the customer types the code
- * their own terminal shows. A link never carries it, so nobody can send one
- * that signs another person's terminal in. */
-export function CliApproveView({ state, code, error, client, onCode, onSubmit }: {
-  state: "ready" | "approving" | "approved"; code: string; error: string | null; client: string | null;
-  onCode: (code: string) => void; onSubmit: () => void;
+type State = "invalid" | "ready" | "authorizing" | "authorized" | "cancelled";
+
+/** The consent step of `shiplock init` (migration 116), shaped like Claude
+ * Code's: who is asking, what it may do, Authorize or Cancel. After
+ * Authorize the browser returns to the terminal by itself; the code stays on
+ * screen for pasting when the terminal runs elsewhere (SSH). */
+export function CliApproveView({ state, client, code, error, returning, onAuthorize, onCancel }: {
+  state: State; client: string | null; code: string | null; error: string | null; returning: boolean;
+  onAuthorize: () => void; onCancel: () => void;
 }) {
   return (
-    <div className="v3-card" style={{ width: "100%", maxWidth: 420 }}>
+    <div className="v3-card" style={{ width: "100%", maxWidth: 440 }}>
       <div className="v3-card-p" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {state === "approved" ? (
+        {state === "invalid" ? (
           <>
-            <h1 style={{ fontSize: 20, fontWeight: 500 }}>{client ?? "Your terminal"} is signed in</h1>
-            <p className="v3-small">Go back to your terminal. You can close this page.</p>
+            <h1 style={{ fontSize: 20, fontWeight: 500 }}>Sign in from your terminal</h1>
+            <p className="v3-small">This link is incomplete. In your repository, run <code className="v3-mono">npx shiplock init</code> and use the link it opens.</p>
+          </>
+        ) : state === "cancelled" ? (
+          <>
+            <h1 style={{ fontSize: 20, fontWeight: 500 }}>Cancelled</h1>
+            <p className="v3-small">Nothing was authorized. You can close this page.</p>
+          </>
+        ) : state === "authorized" && code ? (
+          <>
+            <h1 style={{ fontSize: 20, fontWeight: 500 }}>{returning ? "Returning to your terminal" : "Authorized"}</h1>
+            <p className="v3-small">
+              {returning ? "If your terminal does not continue, paste this code into it." : "Paste this code into your terminal."}
+              {" "}Never send it to anyone.
+            </p>
+            <code className="v3-mono" style={{ display: "block", padding: "10px 12px", wordBreak: "break-all", userSelect: "all", border: "1px solid var(--line)", borderRadius: 6 }}>{code}</code>
           </>
         ) : (
-          <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <h1 style={{ fontSize: 20, fontWeight: 500 }}>Sign in your terminal</h1>
+          <>
+            <h1 style={{ fontSize: 20, fontWeight: 500 }}>ShipLock CLI on {client} wants to use your account</h1>
             <p className="v3-small">
-              Approving lets that terminal and your coding agent read your findings and answer ShipLock&apos;s tasks as you.
-              It cannot change your code or your settings. Only approve a code you started yourself.
+              It will read your findings and fix guidance, and answer ShipLock&apos;s tasks through your coding agent.
+              It cannot change your code, your settings or your repositories.
             </p>
-            <label htmlFor="cli-code" className="v3-small">Enter the code your terminal shows</label>
-            <input id="cli-code" name="code" value={code} onChange={(e) => onCode(e.target.value)}
-              autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={9} placeholder="ABCD-2345"
-              className="v3-mono" style={{ fontSize: 20, letterSpacing: "0.12em", padding: "10px 12px", minHeight: 44 }} />
+            <p className="v3-small">Only authorize a sign-in you started in your own terminal.</p>
             {error ? <p role="alert" className="v3-small" style={{ color: "var(--crit)" }}>{error}</p> : null}
-            <button type="submit" className="v3-btn v3-btn-sm v3-primary" disabled={state !== "ready" || !full(code)}>
-              {state === "approving" ? "Approving" : "Approve"}
-            </button>
-          </form>
+            <div className="v3-row" style={{ gap: 8 }}>
+              <button type="button" className="v3-btn v3-btn-sm v3-primary" style={{ minHeight: 44 }} disabled={state !== "ready"} onClick={onAuthorize}>
+                {state === "authorizing" ? "Authorizing" : "Authorize"}
+              </button>
+              <button type="button" className="v3-btn v3-btn-sm v3-ghost" style={{ minHeight: 44 }} disabled={state !== "ready"} onClick={onCancel}>Cancel</button>
+            </div>
+          </>
         )}
       </div>
     </div>
   );
 }
 
-export function CliApprove() {
-  const [state, setState] = useState<"ready" | "approving" | "approved">("ready");
-  const [code, setCode] = useState("");
+export function CliApprove({ challenge, state: cliState, port, client }: {
+  challenge: string | null; state: string | null; port: number | null; client: string;
+}) {
+  const [state, setState] = useState<State>(challenge && cliState ? "ready" : "invalid");
+  const [code, setCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [client, setClient] = useState<string | null>(null);
 
-  async function submit() {
-    setState("approving"); setError(null);
+  async function authorize() {
+    if (!challenge || !cliState) return;
+    setState("authorizing"); setError(null);
     try {
       const res = await fetch("/api/cli/approve", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userCode: code }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge, client }),
       });
-      const body = (await res.json().catch(() => ({}))) as { client?: string; error?: string };
-      if (!res.ok) { setError(body.error ?? "Could not approve. Try again."); setState("ready"); return; }
-      setClient(body.client ?? null); setState("approved");
+      const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+      if (!res.ok || !body.code) { setError(body.error ?? "Could not authorize. Try again."); setState("ready"); return; }
+      setCode(body.code); setState("authorized");
+      if (port) window.location.assign(callbackUrl(port, cliState, { code: body.code }));
     } catch {
       setError("Could not reach ShipLock. Try again."); setState("ready");
     }
   }
 
-  return <CliApproveView state={state} code={code} error={error} client={client}
-    onCode={(c) => { setCode(c); setError(null); }} onSubmit={submit} />;
+  function cancel() {
+    setState("cancelled");
+    if (port && cliState) window.location.assign(callbackUrl(port, cliState, { error: "access_denied" }));
+  }
+
+  return <CliApproveView state={state} client={client} code={code} error={error} returning={port !== null}
+    onAuthorize={authorize} onCancel={cancel} />;
 }
