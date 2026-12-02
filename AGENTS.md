@@ -29,7 +29,7 @@ pending never shown as done:
 | Read | Every deterministic check on the repository |
 | Attack | The customer's agent proposes concrete attacks; each is checked against quoted lines, and where possible replayed on a disposable replica with synthetic data |
 | Map | What reaches what: wrong routes only, and the tables, providers and hot routes they reach |
-| Fix | A reviewable PR or an agent handoff, on a customer click, with a receipt |
+| Fix | The customer's agent fixes; ShipLock gives it the finding, the proof and the change it describes, then re-checks the PR |
 | Watch | Rechecks, PR checks, traffic and live provider context |
 
 **The thesis** (2026-09-29): some risks are invisible in code alone. ShipLock
@@ -45,7 +45,7 @@ traffic hits. Repository-only scanning is table stakes, not the product.
 | Attack safely | Sandbox only: the agent reading code and disposable replicas. Production is never attacked; no destructive, persistence or availability tests; no third-party targets |
 | External tools | Strix-style agents and scanners run on the customer's side; their claims are admitted only after ShipLock re-reads the cited code |
 | Any stack | Every inferred provider is named; a live connection is offered only where a collector exists, otherwise "Live connection coming soon" |
-| Every write is a click, or the customer's agent | Each branch or PR write needs its own customer click and receipt, except where the customer turned on agent pull requests for that repository in the dashboard after acknowledging the risks (Felipe 2026-10-15): then their own agent may request the same allowlisted fix over MCP, with the same queue, cap and receipt naming the grant. Only the dashboard grants it, never a token. A code PR also needs an allowlisted mechanical change, current evidence, and tests or CI (else an explicit unverified label). A suggestion is not proof it cannot break production. ShipLock never merges or deploys |
+| ShipLock writes no code (Felipe 2026-12-02) | ShipLock reads, checks and judges; the customer's agent writes every fix in its own session, and ShipLock's PR check re-reads it. No product code opens a branch, commits or opens a pull request in a customer repository. A future rules-file PR the customer merges is the only planned exception and needs its own review. A suggestion is not proof it cannot break production. ShipLock never merges or deploys |
 | Packaging | Free and Pro, unpriced; billing stays off until Felipe sets a price. Free: inventory, deterministic findings, bounded rechecks. Pro: provider connections, cross-layer proof, traffic, email alerts on a meaningful new state only. Never buy a customer or provider plan to make a claim |
 
 **Customer agent as transport.** A passive MCP server cannot wake a dormant
@@ -70,7 +70,7 @@ Sign in → install the GitHub App → select a repository (stack inferred, neve
 asked) → first audit, every deterministic check, unread shown as unread →
 connect your own agent over MCP (offered to everyone) → PR and scheduled
 rechecks → optional provider connections and the traffic snippet (Pro) →
-reviewable fixes on a click → recheck. Each step says what it unlocks and
+the agent fixes, ShipLock re-checks. Each step says what it unlocks and
 works without the later ones. First value under ten minutes with GitHub only.
 
 ## Evidence
@@ -187,8 +187,8 @@ fixtures, rerun the offline corpus.
   titles, plain labels. Keep the v3 design; build on the live UI, no mocks.
 - Learn from Aikido (one verdict, noise hidden), Strix (proof per finding),
   Wiz (code to data graph), Snyk and Semgrep (reachability, PR checks).
-- ShipLock PRs are labeled "ShipLock", titled as ShipLock changes, and run
-  the customer's own CI.
+- ShipLock's PR check runs on the customer's own pull requests and CI; it
+  never opens one of its own.
 
 ## Working agreement (Felipe)
 
