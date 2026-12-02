@@ -8,7 +8,7 @@ import { saveFacts } from "@/lib/graph/graphRun";
 import { collectTrafficFacts } from "@/lib/traffic/graphFacts";
 import { syncSnippetObservations } from "@/lib/traffic/snippetObservations";
 import { sendWeeklyDigest } from "@/lib/monitoring/digest";
-import { withPaidFilter, BILLING_ENABLED } from "@/lib/access";
+import { withPaidFilter } from "@/lib/access";
 import {
   admitDueRepositoryAudits,
   admitDueMonitoringPasses,
@@ -20,7 +20,7 @@ import { enqueueJob, supersedeStaleAudits, supersedeStaleScheduledJobs } from "@
 
 // Provider monitoring and all repository scans are admitted into the durable
 // queue. This route still performs bounded traffic aggregation, graph admission,
-// weekly digests, and the parked-billing expiry sweep; those legacy duties keep
+// and weekly digests; those legacy duties keep
 // the request ceiling relevant until their own worker packages land.
 export const maxDuration = 300;
 
@@ -156,13 +156,6 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Prepaid-term expiry (migration 033). Monthly subscribers have paid_until
-  // NULL and are governed by Stripe's own cancel event, so they're untouched.
-  // Sweeping here rather than checking an expiry at every is_paid read site
-  // keeps the paywall on the single is_paid gate — the paywall has regressed
-  // before when read paths diverged (see AGENTS.md), so we don't add a second
-  // source of truth. Cost is up to ~24h of grace past the end date.
-  const expired = await expirePrepaidTerms();
 
   // 108: after every admission above (graph jobs included), keep only the
   // newest queued scheduled copy per account, kind and repository (fail-soft).
@@ -195,45 +188,9 @@ export async function GET(req: NextRequest) {
     graphAdmissionsFailed,
     snippetObservationsFailed,
     digestsSent,
-    // -1 means the sweep is switched off with billing, not that it found nobody.
-    expired,
     auditsEligible: auditAdmission.eligible,
     auditsAdmitted: auditAdmission.admitted,
     auditAdmissionsFailed: auditAdmission.failed,
     auditAdmissionLimited: auditAdmission.limited,
   });
-}
-
-/**
- * Flips is_paid false for prepaid terms whose window has passed.
- *
- * GATED ON BILLING_ENABLED, and the gate is not cosmetic. This sweep writes
- * `is_paid: false` AND `monitoring_enabled: false` to live rows, and it ran on
- * the daily cron the whole time billing was parked. The second column is the
- * damaging one: nothing in the product sets monitoring_enabled back to true
- * outside the enrolment path in /api/scan, so a customer swept here drops out
- * of the scheduled pass permanently and silently, for a billing decision the
- * product is not currently making.
- *
- * With billing parked, is_paid is not read for access at all (hasProductAccess
- * short-circuits), so expiring it decides nothing and costs a column that is
- * hard to restore. Returns -1 to distinguish "did not run" from "ran, expired
- * nobody".
- */
-async function expirePrepaidTerms(): Promise<number> {
-  if (!BILLING_ENABLED) return -1;
-  const admin = getSupabaseAdmin();
-  const { data, error } = await admin
-    .from("user_profiles")
-    .update({ is_paid: false, monitoring_enabled: false })
-    .eq("is_paid", true)
-    .not("paid_until", "is", null)
-    .lt("paid_until", new Date().toISOString())
-    .select("id");
-
-  if (error) {
-    console.error("[monitor/scheduled] prepaid expiry sweep error:", error.message);
-    return 0;
-  }
-  return data?.length ?? 0;
 }
