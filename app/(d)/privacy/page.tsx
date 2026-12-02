@@ -18,12 +18,11 @@ const PROCESSORS: [string, string][] = [
   ["Resend", "Email: the welcome email, and alerts if you turn them on. Receives your email address."],
   ["PostHog", "Product analytics, only after you accept analytics cookies. Never your code or findings."],
   ["Google Analytics", "Visit counts for shiplock.dev, only after you accept analytics cookies, with advertising signals off. Never your code or findings."],
-  ["Stripe", "Billing, when paid plans open. Card details go to Stripe; we never see them."],
 ];
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="2026-10-12" other={{ href: "/terms", label: "Terms" }}>
+    <LegalPage title="Privacy policy" updated="2026-12-02" other={{ href: "/terms", label: "Terms" }}>
       <section>
         <h2>What we read</h2>
         <p>
