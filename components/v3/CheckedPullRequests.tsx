@@ -1,5 +1,4 @@
 import { Sev } from "@/components/v3/FindingParts";
-import { PullRequestFixButton } from "@/components/v3/PullRequestFixButton";
 import { aiStateLabel } from "@/components/v3/AiChecks";
 import { aiCheckForPullRequest, type AiActivity } from "@/lib/intelligence/activity";
 import type { PullRequestReviewView } from "@/lib/agent/pullRequestReviews";
@@ -58,11 +57,7 @@ export function CheckedPullRequests({ reviews, ai }: { reviews: PullRequestRevie
                       <Sev severity={finding.severity} />
                     </div>
                     <p className="v3-small" style={{ marginTop: 2 }}>{finding.file}. {finding.evidence}</p>
-                    {review.sameRepository && review.headRef ? (
-                      <PullRequestFixButton reviewId={review.id} findingId={finding.id} />
-                    ) : review.sameRepository === false ? (
-                      <p className="v3-small" style={{ marginTop: 2 }}>From a fork, so the fix is yours to push.</p>
-                    ) : null}
+                    <p className="v3-small" style={{ marginTop: 2 }}>Fix it on this branch; ShipLock re-checks the next push.</p>
                   </div>
                 ))}
                 {review.url ? (

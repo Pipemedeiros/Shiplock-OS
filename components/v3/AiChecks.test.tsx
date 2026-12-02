@@ -32,8 +32,9 @@ describe("AiChecks", () => {
     expect(html).toContain("Proposed change to next.config.ts");
     expect(html).toContain("Your AI says");
     expect(html).not.toMatch(/clean|secure/i);
-    // Each PR needs its own click.
-    expect(html).toContain("Preview the pull request");
+    // ShipLock writes no code: the agent applies it, no PR button here.
+    expect(html).toContain("Your agent applies it");
+    expect(html).not.toContain("Preview the pull request");
   });
 
   it("names audit reasoning and proof, and states what ShipLock checked instead of a proposed change (098)", () => {

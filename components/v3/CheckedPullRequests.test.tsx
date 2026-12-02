@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-vi.mock("@/components/v3/PullRequestFixButton", () => ({ PullRequestFixButton: () => null }));
 import { CheckedPullRequests } from "./CheckedPullRequests";
 import type { PullRequestReviewView } from "@/lib/agent/pullRequestReviews";
 

@@ -1,14 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RepairPreviewPanel } from "./RepairPreview";
-import { useRouter } from "next/navigation";
 import { GitPullRequest, ShieldCheck, Wrench } from "lucide-react";
 import type { Severity } from "@/lib/types";
 import type { Confidence, FixKind } from "@/lib/agent/findings";
 import type { DashboardFinding } from "@/lib/agent/dashboardData";
 import { Chain, Claims, Conf, Sev } from "./FindingParts";
-import { repairMessage, waitForRepair } from "@/lib/repairReceiptClient";
 import type { ProofOffer } from "@/lib/proving/proofStatus";
 import { ProofPanel } from "./ProofButton";
 import { selfCheck } from "@/lib/proof/selfCheck";
@@ -27,8 +24,8 @@ import type { Chain as EvidenceChain } from "@/lib/chain/evidenceChain";
 type Tab = "why" | "fix";
 
 const FIX_NOTE: Record<FixKind, string> = {
-  pr: "Opened on its own branch for you to review and merge. We never push to your default branch.",
-  one_click: "Small, additive and reversible. The previous state is stored before anything changes.",
+  pr: "A mechanical change. Hand it to your agent below; ShipLock re-checks the pull request it opens.",
+  one_click: "Small, additive and reversible. Hand it to your agent below; ShipLock re-checks the result.",
   manual: "This is a decision about your architecture, not a mechanical change. The call is yours.",
 };
 
@@ -117,10 +114,7 @@ export function RisksBoard({ findings, proofs = {} }: { findings: (DashboardFind
 }
 
 function Inspector({ finding, proof }: { finding: DashboardFinding & { chain?: EvidenceChain }; proof: ProofOffer | null }) {
-  const router = useRouter();
   const [tab, setTab] = useState<Tab>("why");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const FixIcon = finding.fixKind === "pr" ? GitPullRequest : finding.fixKind === "one_click" ? ShieldCheck : Wrench;
 
@@ -161,54 +155,13 @@ function Inspector({ finding, proof }: { finding: DashboardFinding & { chain?: E
               <div className="v3-row" style={{ marginBottom: 8 }}>
                 <FixIcon size={15} />
                 <b style={{ fontWeight: 500 }}>
-                  {finding.fixKind === "manual" ? "Your call" : "A fix can be opened for this"}
+                  {finding.fixKind === "manual" ? "Your call" : "Your agent can fix this"}
                 </b>
               </div>
               <p className="v3-small">{FIX_NOTE[finding.fixKind]}</p>
             </div>
 
-            {finding.fixPrUrl ? (
-              <a href={finding.fixPrUrl} target="_blank" rel="noreferrer" className="v3-btn v3-btn-sm v3-ghost" style={{ alignSelf: "flex-start" }}>
-                Review pull request #{finding.fixPrNumber}
-              </a>
-            ) : finding.fixKind === "pr" ? (
-              // Preview exactly what the pull request would write, then click.
-              <RepairPreviewPanel
-                key={finding.id}
-                body={{ lane: "risk", findingId: finding.id }}
-                busy={busy}
-                onOpen={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    const res = await fetch("/api/fix/pr", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ findingId: finding.id }),
-                    });
-                    const json = (await res.json()) as { error?: string; receiptId?: string };
-                    if (!res.ok) throw new Error(json.error ?? "Could not open the pull request.");
-                    // The click is queued as a receipted repair; follow it
-                    // until GitHub confirms the PR, then show it on the finding.
-                    if (json.receiptId) {
-                      const view = await waitForRepair(json.receiptId);
-                      if (view.status !== "opened") setError(repairMessage(view));
-                    }
-                    router.refresh();
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : "Something went wrong.");
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-            ) : null}
-
-            {!finding.fixPrUrl ? (
-              <AgentHandoff finding={{ id: finding.id, title: finding.title, repository: finding.repository, fixKind: finding.fixKind }} />
-            ) : null}
-
-            {error ? <p role="alert" className="v3-small" style={{ color: "var(--crit)" }}>{error}</p> : null}
+            <AgentHandoff finding={{ id: finding.id, title: finding.title, repository: finding.repository, fixKind: finding.fixKind }} />
           </div>
         ) : null}
       </div>

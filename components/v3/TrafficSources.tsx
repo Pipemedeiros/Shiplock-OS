@@ -1,6 +1,5 @@
 import type { GatewayState, TrafficSourceStatus } from "@/lib/traffic/sourceStatus";
 import type { HotRouteOffer } from "@/lib/traffic/hotRoutes";
-import { RateLimitOffers } from "./RateLimitButton";
 
 // Per repository, where ShipLock's traffic view comes from. No source is
 // said plainly, never shown as quiet.
@@ -33,7 +32,9 @@ export function TrafficSources({ sources, offers = {} }: {
             {item.sites > 0 ? <><br />{item.sites} snippet {item.sites === 1 ? "site" : "sites"} sending request metadata.</> : null}
             {gateway ? <><br />{gateway}</> : null}
             {!item.hasSource ? <><br />No traffic source: ShipLock sees no traffic for this repository.</> : null}
-            <RateLimitOffers repositoryId={item.repositoryId} offers={offers[item.repositoryId] ?? []} />
+            {(offers[item.repositoryId] ?? []).map((offer) => (
+              <span key={offer.file}><br />{offer.pattern}: {offer.suspiciousRequests} suspicious requests. Ask your agent to rate limit it.</span>
+            ))}
           </li>
         );
       })}
