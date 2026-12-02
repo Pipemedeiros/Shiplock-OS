@@ -293,8 +293,7 @@ async function queueSourceRead(installationId: number | undefined, fullName: str
 /**
  * A human merged a pull request (8-R). When it landed on the default branch
  * of a selected repository, queue one recheck of that branch at the merge
- * commit and stamp ShipLock's receipt if ShipLock opened that PR. Redelivery
- * is safe: the audit is keyed by the merge commit and the stamp happens once.
+ * commit. Redelivery is safe: the audit is keyed by the merge commit.
  * ShipLock never merges; this only follows GitHub's signed report.
  */
 async function recheckAfterMerge(
@@ -323,10 +322,6 @@ async function recheckAfterMerge(
     if (!repository) return NextResponse.json({ ok: true });
 
     await enqueueAuditJob(ownerId, repository.id as string, `merge:${fullName}:${mergeSha.toLowerCase()}`, "pull_request");
-    const { error: stampError } = await admin.rpc("record_repair_merge", {
-      p_user: ownerId, p_repository: repository.id, p_pr: prNumber,
-    });
-    if (stampError) throw new Error("merge stamp failed");
     after(async () => {
       try { await runNextJob(); } catch { console.error("[monitor/github] worker wake failed"); }
     });

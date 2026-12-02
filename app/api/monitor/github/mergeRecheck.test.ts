@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 
-// 8-R: a human merge on the default branch queues a recheck of that branch and
-// stamps ShipLock's receipt for the merged PR. Nothing else acts on "closed".
+// 8-R: a human merge on the default branch queues a recheck of that branch.
+// ShipLock opens no pull request (2026-12-02), so there is no receipt to stamp
+// and no database function is called. Nothing else acts on "closed".
 const mocks = vi.hoisted(() => ({ audit: vi.fn(), job: vi.fn(), check: vi.fn(), intel: vi.fn(), worker: vi.fn(),
   profile: vi.fn(), repository: vi.fn(), rpc: vi.fn() }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: () => {} }));
@@ -45,10 +46,10 @@ beforeEach(() => {
 });
 
 describe("recheck after a human merge (8-R)", () => {
-  it("queues one recheck of the default branch at the merge commit and stamps the receipt", async () => {
+  it("queues one recheck of the default branch at the merge commit and calls no repair function", async () => {
     expect((await POST(req(merged()))).status).toBe(200);
     expect(mocks.audit).toHaveBeenCalledWith(owner, repo, `merge:acme/app:${"e".repeat(40)}`, "pull_request");
-    expect(mocks.rpc).toHaveBeenCalledWith("record_repair_merge", { p_user: owner, p_repository: repo, p_pr: 7 });
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.check).not.toHaveBeenCalled();
   });
 
@@ -65,10 +66,8 @@ describe("recheck after a human merge (8-R)", () => {
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 
-  it("asks GitHub to redeliver when admission or the stamp fails", async () => {
+  it("asks GitHub to redeliver when admission fails", async () => {
     mocks.audit.mockRejectedValueOnce(new Error("down"));
-    expect((await POST(req(merged()))).status).toBe(503);
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "down" } });
     expect((await POST(req(merged()))).status).toBe(503);
   });
 });
