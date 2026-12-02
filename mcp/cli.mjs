@@ -238,7 +238,7 @@ async function init(base) {
     // The repository comes from git, never from a picker in the browser.
     let chosen = await selectRepository({ base, token, repository });
     if (chosen.state === "install") {
-      console.log(`\n${bronze("◆")} Install the ShipLock GitHub App on ${bold(repository)} (read only). Opening GitHub...`);
+      console.log(`\n${bronze("◆")} Install the ShipLock GitHub App on ${bold(repository)}. Opening GitHub...`);
       console.log(dim(`Browser didn't open? ${chosen.url}`));
       openBrowser(chosen.url);
       const deadline = Date.now() + 15 * 60 * 1000;
