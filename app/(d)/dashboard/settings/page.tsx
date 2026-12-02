@@ -7,7 +7,6 @@ import { SupabasePanel } from "@/components/d/SupabasePanel";
 import { PostgresPanel } from "@/components/d/PostgresPanel";
 import { VerifiedPanel } from "@/components/d/VerifiedPanel";
 import { IntelligencePanel } from "@/components/d/IntelligencePanel";
-import { AgentPrsPanel } from "@/components/d/AgentPrsPanel";
 import { TrafficSites } from "@/components/d/TrafficSites";
 import { AppUrlPanel } from "@/components/d/AppUrlPanel";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -26,7 +25,7 @@ export default async function SettingsPage() {
   const { userId, email } = await requireDashboardSession();
   const admin = getSupabaseAdmin();
 
-  const [{ data: profile }, repos, { data: grants }] = await Promise.all([
+  const [{ data: profile }, repos] = await Promise.all([
     admin
       .from("user_profiles")
       .select(
@@ -35,9 +34,7 @@ export default async function SettingsPage() {
       .eq("id", userId)
       .single(),
     getRepositories(userId),
-    admin.from("agent_pr_grants").select("repository_id, granted_at").eq("user_id", userId).is("revoked_at", null),
   ]);
-  const grantedAt = new Map(((grants ?? []) as { repository_id: string; granted_at: string }[]).map((g) => [g.repository_id, g.granted_at]));
 
   const githubConnected = Boolean(profile?.github_installation_id);
   const supabaseConnected = Boolean(profile?.supabase_mgmt_token_encrypted);
@@ -145,12 +142,6 @@ export default async function SettingsPage() {
             <div className="v3-card-p"><IntelligencePanel /></div>
           </div>
 
-          <div className="v3-card">
-            <div className="v3-hd"><h3 className="v3-eyebrow">Agent pull requests</h3></div>
-            <div className="v3-card-p">
-              <AgentPrsPanel repositories={repos.map((r) => ({ id: r.id, fullName: r.fullName, since: grantedAt.get(r.id) ?? null }))} />
-            </div>
-          </div>
         </section>
 
         <section id="security" className="v3-stack v3-group" aria-labelledby="security-title">

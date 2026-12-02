@@ -91,7 +91,7 @@
       },
       "testFile": "lib/security/prWrites.test.ts",
       "testName": "each PR module is imported only by the receipted repair path",
-      "assertionDigest": "686a22fdeb552064aa92be16f2a3f3761c9a538b33275c0cf331290fb3c4bb7a",
+      "assertionDigest": "07abe0bb3a7317fd71f8a2cef5090164f21fe1466e9399a4946f2be333eccd30",
       "sourcePins": {
         "lib/deep/github.ts": "a90308184914f6624ffe772a601bba2837194bfe82e9283624198cef941c1279",
         "lib/deep/githubFixRun.ts": "62bf494b3a55b2415d4da5b55b6b6c02711bd6cbd7295815f4d77a27138c207d",
