@@ -1801,5 +1801,16 @@ try {
     const names=(await db.query("select indexname from pg_indexes where schemaname='public' and tablename='traffic_events' and indexdef like '%(user_id, created_at DESC)'")).rows.map((r)=>r.indexname);
     assert.deepEqual(names,["traffic_events_user_created_idx"]);
   });
+  // 114 (Felipe 2026-12-02): ShipLock writes no code. The repair receipts,
+  // agent pull request grants and every function behind them are gone.
+  await check("repair receipts, grants and their functions are dropped (114)", async () => {
+    await db.exec("reset role");
+    await db.exec(await readFile(new URL("../supabase/migrations/114_drop_repair_actions.sql", import.meta.url), "utf8"));
+    const fns=(await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('request_repair_action','complete_repair_action','record_repair_merge','grant_agent_prs','revoke_agent_prs','request_agent_repair_action')")).rows;
+    assert.deepEqual(fns,[]);
+    for (const t of ["repair_action_receipts","agent_pr_grants"]) assert.equal((await db.query("select to_regclass($1) as t",[`public.${t}`])).rows[0].t,null,t);
+    // Other job kinds still enqueue; historical repair rows stay valid.
+    assert.match((await db.query("select pg_get_constraintdef(oid) as d from pg_constraint where conname='execution_jobs_kind_check'")).rows[0].d,/'repair'/);
+  });
   console.log(`${checks} SQL checks passed. Single-connection PostgreSQL WASM; multi-session contention and hosted Supabase remain unverified.`);
 } finally { await db.close(); }

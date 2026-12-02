@@ -257,7 +257,7 @@
       },
       "check": "migration-loads",
       "sourcePins": {
-        "scripts/test-foundation-sql.mjs": "341aa1eace0d905eff687a7be466a03dc01482f505b665f3842d1bb2481fcf04"
+        "scripts/test-foundation-sql.mjs": "b942a4c2b2b4906d369fee08f247c516b0f3147c809d6414bc5c89462d42a3c0"
       }
     },
     {
