@@ -7,7 +7,6 @@ vi.mock("./graphWorker",()=>({runNextGraphJob:state.graph}));
 vi.mock("./dependencyWorker",()=>({runNextDependencyJob:state.dependency}));
 vi.mock("./monitorWorker",()=>({runNextMonitorJob:state.monitor}));
 vi.mock("./notificationWorker",()=>({runNextNotificationJob:state.notification}));
-vi.mock("./repairWorker",()=>({runNextRepairJob:state.repair}));
 vi.mock("./intelligenceWorker",()=>({runNextIntelligenceJob:state.intelligence}));
 vi.mock("./proofWorker",()=>({runNextProofJob:state.proof}));
 import { runNextJob } from "./worker";
@@ -47,15 +46,17 @@ it("drains provider monitoring after repository work",async()=>{
   expect(await runNextJob()).toBe(true);
   expect(state.monitor).toHaveBeenCalledOnce();
 });
-it("runs a clicked repair before background scans",async()=>{
-  state.repair.mockResolvedValue(true);expect(await runNextJob()).toBe(true);expect(state.repair).toHaveBeenCalledOnce();expect(state.audit).not.toHaveBeenCalled();
+// ShipLock writes no code (AGENTS.md, 2026-12-02): no repair runner exists.
+it("runs no repair job",async()=>{
+  expect(await import("./worker").then((m)=>Object.keys(m))).toEqual(["runNextJob"]);
+  expect(await runNextJob()).toBe(false);expect(state.repair).not.toHaveBeenCalled();
 });
 it("creates scheduled intelligence tasks after repository work, before provider monitoring",async()=>{
   state.intelligence.mockResolvedValue(true);expect(await runNextJob()).toBe(true);
   expect(state.dependency).toHaveBeenCalledOnce();expect(state.monitor).not.toHaveBeenCalled();
 });
-it("runs a clicked proof after a clicked repair and before audits",async()=>{
+it("runs a clicked proof after notifications and before audits",async()=>{
   state.proof.mockResolvedValue(true);
   expect(await runNextJob()).toBe(true);
-  expect(state.repair).toHaveBeenCalledOnce();expect(state.proof).toHaveBeenCalledOnce();expect(state.audit).not.toHaveBeenCalled();
+  expect(state.notification).toHaveBeenCalledOnce();expect(state.proof).toHaveBeenCalledOnce();expect(state.audit).not.toHaveBeenCalled();
 });

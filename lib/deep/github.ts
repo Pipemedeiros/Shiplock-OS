@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createSign } from "crypto";
 import { env } from "@/lib/env";
 import type { Severity } from "@/lib/types";
@@ -129,23 +128,9 @@ export async function listTree(token: string, fullName: string, branch: string):
   return (json.tree ?? []).filter((t) => t.type === "blob").map((t) => ({ path: t.path, size: t.size ?? 0 }));
 }
 
-/** In preview, a branch the lane "created" reads as its base commit, and a
- * file the lane already "wrote" reads as what it wrote. */
-function previewRef(branch: string): string {
-  return previewStore.getStore()?.branches.get(branch) ?? branch;
-}
-function previewWritten(path: string, branch: string): string | undefined {
-  const recording = previewStore.getStore();
-  if (!recording?.branches.has(branch)) return undefined;
-  return recording.files.findLast((file) => file.path === path)?.content;
-}
-
-/** One file's content at a branch, or null when absent. Inside a preview,
- * returns what the lane wrote. */
+/** One file's content at a branch, or null when absent. */
 export async function getFile(token: string, fullName: string, path: string, branch: string): Promise<string | null> {
-  const written = previewWritten(path, branch);
-  if (written !== undefined) return written;
-  const res = await fetch(`${API}/repos/${fullName}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(previewRef(branch))}`, {
+  const res = await fetch(`${API}/repos/${fullName}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`, {
     headers: { ...GH_HEADERS, Authorization: `token ${token}` },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -159,7 +144,7 @@ export async function getFile(token: string, fullName: string, path: string, bra
  * does not exist. Any other failure throws, so a caller never mistakes it for
  * an empty directory. */
 export async function listDirectory(token: string, fullName: string, dir: string, branch: string): Promise<string[]> {
-  const res = await fetch(`${API}/repos/${fullName}/contents/${dir.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(previewRef(branch))}`, {
+  const res = await fetch(`${API}/repos/${fullName}/contents/${dir.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`, {
     headers: { ...GH_HEADERS, Authorization: `token ${token}` },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -231,65 +216,11 @@ export async function queryOsv(deps: Dep[]): Promise<{ dep: Dep; vulns: OsvVuln[
   return out;
 }
 
-// ── Write flow (fix PRs) ───────────────────────────────────────────────────
-// Used ONLY to open pull requests for dependency bumps. Never pushes to the
-// default branch and never merges. Requires the App's Contents + Pull requests
-// write permissions (see AGENTS.md).
-
-// Preview mode: a repair lane runs its real planning code, but
-// every write is recorded here instead of sent, and the lane stops at "open
-// pull request", so nothing after it (such as recording the PR) runs. Outside
-// capturePreview nothing changes. Only ghWrite and the PR-recovery read
-// consult it, so a new write helper must go through ghWrite.
-export type PreviewCapture =
-  | { status: "planned"; token: string; repository: string; branch: string; base: string; title: string; body: string;
-      files: { path: string; content: string }[] }
-  | { status: "already_open"; url: string }
-  | { status: "not_planned"; result: unknown };
-type Recording = { token: string; files: { path: string; content: string }[]; branches: Map<string, string> };
-const previewStore = new AsyncLocalStorage<Recording>();
-class PreviewStop extends Error {
-  constructor(readonly capture: PreviewCapture) { super("preview stop"); }
-}
-
-/** Runs a fix lane with GitHub writes captured instead of sent, returning what
- * the click would write. */
-export async function capturePreview(lane: () => Promise<unknown>): Promise<PreviewCapture> {
-  try {
-    const result = await previewStore.run({ token: "", files: [], branches: new Map() }, lane);
-    return { status: "not_planned", result };
-  } catch (err) {
-    if (err instanceof PreviewStop) return err.capture;
-    throw err;
-  }
-}
-
-function recordWrite(recording: Recording, token: string, path: string, method: string, body: unknown): unknown {
-  recording.token = token;
-  const payload = (body ?? {}) as { content?: string; title?: string; head?: string; base?: string; body?: string };
-  const contents = /^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/.exec(path);
-  if (method === "PUT" && contents) {
-    recording.files.push({ path: contents[2].split("/").map(decodeURIComponent).join("/"),
-      content: Buffer.from(payload.content ?? "", "base64").toString("utf8") });
-    return {};
-  }
-  const pulls = /^\/repos\/([^/]+\/[^/]+)\/pulls$/.exec(path);
-  if (method === "POST" && pulls) {
-    throw new PreviewStop({ status: "planned", token, repository: pulls[1], branch: payload.head ?? "", base: payload.base ?? "",
-      title: payload.title ?? "", body: payload.body ?? "", files: recording.files });
-  }
-  if (method === "POST" && /\/git\/refs$/.test(path)) {
-    const ref = payload as { ref?: string; sha?: string };
-    if (ref.ref?.startsWith("refs/heads/") && ref.sha) recording.branches.set(ref.ref.slice("refs/heads/".length), ref.sha);
-    return {};
-  }
-  // Any other write in preview mode is refused, never sent.
-  throw new Error(`GitHub ${method} ${path} is not allowed in preview`);
-}
-
-async function ghWrite(token: string, path: string, method: string, body: unknown) {
-  const recording = previewStore.getStore();
-  if (recording) return recordWrite(recording, token, path, method, body);
+// The one GitHub write left: the PR check's own check run (status and
+// summary on the customer's pull request). ShipLock opens no branch, file
+// or pull request (AGENTS.md, Felipe 2026-12-02).
+async function ghWrite(token: string, path: string, method: "POST" | "PATCH", body: unknown) {
+  if (!/^\/repos\/[^/]+\/[^/]+\/check-runs(\/\d+)?$/.test(path)) throw new Error(`GitHub ${method} ${path} is not allowed`);
   const res = await fetch(`${API}${path}`, {
     method,
     headers: { ...GH_HEADERS, Authorization: `token ${token}`, "Content-Type": "application/json" },
@@ -300,10 +231,8 @@ async function ghWrite(token: string, path: string, method: string, body: unknow
   return res.json();
 }
 
-// SHA the branch currently points at (base for the new branch).
+// SHA the branch currently points at.
 export async function getBranchSha(token: string, fullName: string, branch: string): Promise<string> {
-  const created = previewStore.getStore()?.branches.get(branch);
-  if (created) return created;
   const res = await fetch(`${API}/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`, {
     headers: { ...GH_HEADERS, Authorization: `token ${token}` },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -314,84 +243,17 @@ export async function getBranchSha(token: string, fullName: string, branch: stri
   return json.object.sha;
 }
 
-/** Creates a branch at the given commit. */
-export async function createBranch(token: string, fullName: string, branch: string, sha: string): Promise<void> {
-  await ghWrite(token, `/repos/${fullName}/git/refs`, "POST", { ref: `refs/heads/${branch}`, sha });
-}
-
-// Current blob sha of a file on a branch — required to update it via contents API.
-export async function getFileSha(token: string, fullName: string, path: string, branch: string): Promise<string | null> {
-  const res = await fetch(
-    `${API}/repos/${fullName}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(previewRef(branch))}`,
-    { headers: { ...GH_HEADERS, Authorization: `token ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) }
-  );
-  if (!res.ok) return null;
-  const json = (await res.json()) as { sha?: string };
-  return json.sha ?? null;
-}
-
-/** Creates or updates one file on a branch through the contents API. */
-export async function putFile(
-  // sha is omitted when creating a NEW file (migrations / fix-request files);
-  // required when updating an existing one. JSON.stringify drops undefined, so
-  // the GitHub contents API sees no `sha` on create, which is what it wants.
-  token: string, fullName: string, path: string, branch: string, contentUtf8: string, sha: string | undefined, message: string
-): Promise<void> {
-  await ghWrite(token, `/repos/${fullName}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, "PUT", {
-    message,
-    content: Buffer.from(contentUtf8, "utf8").toString("base64"),
-    sha,
-    branch,
-  });
-}
-
-export const SHIPLOCK_PR_LABEL = "ShipLock";
-
-/** Opens a pull request labeled "ShipLock" and returns its address. A refused
- * label never fails the pull request. */
-export async function openPullRequest(
-  token: string, fullName: string, head: string, base: string, title: string, body: string
-): Promise<string> {
-  const pr = (await ghWrite(token, `/repos/${fullName}/pulls`, "POST", { title, head, base, body })) as {
-    html_url?: string; number?: number;
-  };
-  if (!pr.html_url) throw new Error("GitHub PR missing html_url");
-  // Felipe 2026-10-07: label it "ShipLock" so it reads as ShipLock's in the
-  // customer's PR list and CI. Best effort: a refused label never fails the PR.
-  if (typeof pr.number === "number") {
-    await ghWrite(token, `/repos/${fullName}/issues/${pr.number}/labels`, "POST", { labels: [SHIPLOCK_PR_LABEL] }).catch(() => undefined);
-  }
-  return pr.html_url;
-}
-
-/** Recover an already-open ShipLock PR after a lost response. GitHub does not
- * make POST /pulls idempotent, so callers pair this with a deterministic head. */
-export async function findOpenPullRequestForBranch(
-  token: string, fullName: string, branch: string,
-): Promise<string | null> {
-  const owner = fullName.split("/")[0];
-  const res = await fetch(
-    `${API}/repos/${fullName}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=10`,
-    { headers: { ...GH_HEADERS, Authorization: `token ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) },
-  );
-  if (!res.ok) throw new Error(`GitHub list pull requests HTTP ${res.status}`);
-  const rows = (await res.json()) as Array<{ html_url?: unknown }>;
-  const url = typeof rows[0]?.html_url === "string" ? rows[0].html_url : null;
-  if (url && previewStore.getStore()) throw new PreviewStop({ status: "already_open", url });
-  return url;
-}
-
 export interface PullRequestMeta {
   headRef: string;
   headRepository: string | null;
-  /** False for a fork: ShipLock cannot push a fix branch into it. */
+  /** False for a fork. */
   sameRepository: boolean;
   title: string;
   url: string;
 }
 
-/** Read-only PR metadata for a stored review: the head branch a
- * before-merge fix targets, and whether that branch lives in a fork. */
+/** Read-only PR metadata for a stored review: its head branch, and whether
+ * that branch lives in a fork. */
 export async function getPullRequest(token: string, fullName: string, number: number): Promise<PullRequestMeta> {
   const res = await fetch(`${API}/repos/${fullName}/pulls/${number}`, {
     headers: { ...GH_HEADERS, Authorization: `token ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS),

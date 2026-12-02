@@ -1,5 +1,5 @@
 {
-  "rule": "receipted-pr-writes",
+  "rule": "no-repo-writes",
   "cases": [
     {
       "name": "deleted enforcing file",
@@ -48,32 +48,45 @@
       ]
     },
     {
-      "name": "aliased write bypass",
-      "expectedPath": "app/api/pr-bypass/route.ts",
+      "name": "writer widened beyond check runs",
+      "expectedPath": "lib/deep/github.ts",
       "edits": [
         {
-          "path": "app/api/pr-bypass/route.ts",
-          "content": "import { openPullRequest as send } from \"@/lib/deep/github\"; export const POST = send;"
+          "path": "lib/deep/github.ts",
+          "replace": {
+            "from": "check-runs(\\/\\d+)?$/",
+            "to": "(check-runs|pulls)(\\/\\d+)?$/"
+          }
         }
       ]
     },
     {
-      "name": "relative path bypass",
+      "name": "aliased check-run caller",
+      "expectedPath": "app/api/pr-bypass/route.ts",
+      "edits": [
+        {
+          "path": "app/api/pr-bypass/route.ts",
+          "content": "import { createCheckRun as send } from \"@/lib/deep/github\"; export const POST = send;"
+        }
+      ]
+    },
+    {
+      "name": "relative path re-export",
       "expectedPath": "lib/security/prBarrel.ts",
       "edits": [
         {
           "path": "lib/security/prBarrel.ts",
-          "content": "export { runFixPr } from \"../fixes/prRun\";"
+          "content": "export { createCheckRun } from \"../deep/github\";"
         }
       ]
     },
     {
-      "name": "dynamic PR module",
+      "name": "dynamic import of the writer module",
       "expectedPath": "app/api/pr-bypass/route.ts",
       "edits": [
         {
           "path": "app/api/pr-bypass/route.ts",
-          "content": "const writer = await import(\"@/lib/fixes/\" + \"prRun\"); writer.runFixPr();"
+          "content": "const gh = await import(\"@/lib/deep/github\"); export const POST = gh.createCheckRun;"
         }
       ]
     }

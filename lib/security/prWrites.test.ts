@@ -2,63 +2,53 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// AGENTS.md: every branch/PR write needs its own customer click and an audit
-// receipt; ShipLock never opens a PR on its own. Only these modules may call
-// GitHub's openPullRequest, and each is reachable only from the receipted
-// repair worker (lib/jobs/repairWorker.ts). A new PR path, or a new caller of
-// one, must be reviewed here first.
-const PR_OPENERS = [
-  "lib/deep/githubFixRun.ts",
-  "lib/fixes/aiFixPr.ts",
-  "lib/fixes/prRun.ts",
-  "lib/fixes/pullRequestFixPr.ts",
-  "lib/fixes/rateLimitPr.ts",
-  "lib/fixes/riskFixPr.ts",
-];
-const RECEIPTED_CALLERS = new Set(["lib/jobs/repairWorker.ts", "lib/fixes/findingFixPr.ts",
-  // Runs lanes only inside capturePreview, where no GitHub write is sent
-  // (pinned by the capture-only test below and lib/deep/github.preview.test.ts).
-  "lib/fixes/preview.ts"]);
-
+// AGENTS.md (Felipe 2026-12-02): ShipLock writes no code. It reads, checks and
+// judges; the customer's agent writes every fix and opens its own pull
+// request. The only GitHub write in product code is the PR check's own check
+// run, sent through one writer in lib/deep/github.ts that refuses any other
+// path. A new GitHub write, or a new caller of the check run, is reviewed
+// here first.
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sources(path);
+    if (statSync(path).isDirectory()) return name === "node_modules" ? [] : sources(path);
     return /\.(ts|tsx|mjs)$/.test(name) && !/\.test\./.test(name) ? [path] : [];
   });
 }
-const all = ["lib", "app", "components", "mcp"].flatMap(sources);
+const all = [...["lib", "app", "components", "mcp"].flatMap(sources), "proxy.ts"];
+const read = (file: string) => readFileSync(file, "utf8");
 
-describe("pull requests are opened only behind a customer click", () => {
-  it("only the reviewed modules call openPullRequest", () => {
-    const openers = all.filter((file) => file !== "lib/deep/github.ts" && /\bopenPullRequest\(/.test(readFileSync(file, "utf8")));
-    expect(openers.sort()).toEqual(PR_OPENERS);
+describe("ShipLock writes nothing to a customer repository", () => {
+  it("only the check-run writer sends a GitHub write", () => {
+    // Every non-GET request goes through lib/deep/github.ts.
+    const writing = all.filter((file) => /api\.github\.com/.test(read(file)) && /method:\s*["'`]?(POST|PUT|PATCH|DELETE)|"(POST|PUT|PATCH|DELETE)"/.test(read(file)));
+    expect(writing).toEqual(["lib/deep/github.ts"]);
+    const github = read("lib/deep/github.ts");
+    // Its writer accepts check runs only, and only createCheckRun calls it.
+    expect(github).toMatch(/if \(!\/\^\\\/repos\\\/\[\^\/\]\+\\\/\[\^\/\]\+\\\/check-runs\(\\\/\\d\+\)\?\$\/\.test\(path\)\) throw/);
+    expect([...github.matchAll(/await ghWrite\(token, `([^`]+)`/g)].map((m) => m[1])).toEqual([
+      "/repos/${fullName}/check-runs/${existing.id}", "/repos/${fullName}/check-runs",
+    ]);
+    // The other POSTs read: an installation token and the OSV advisory batch.
+    expect([...github.matchAll(/fetch\(([^,]+),\s*\{\s*method: "POST"/g)].map((m) => m[1].trim())).toEqual([
+      "`${API}/app/installations/${installationId}/access_tokens`", "\"https://api.osv.dev/v1/querybatch\"",
+    ]);
   });
 
-  it("each PR module is imported only by the receipted repair path", () => {
-    for (const opener of [...PR_OPENERS, "lib/fixes/findingFixPr.ts"]) {
-      const stem = opener.replace(/^lib\//, "").replace(/\.ts$/, "");
-      const base = stem.split("/").pop();
-      const importers = all.filter((file) => file !== opener
-        && new RegExp(`from "(@/lib/${stem}|\\./${base})"`).test(readFileSync(file, "utf8")));
-      for (const importer of importers) expect({ opener, importer, allowed: RECEIPTED_CALLERS.has(importer) }).toEqual({ opener, importer, allowed: true });
-    }
+  it("no product code opens a branch, writes a file, opens a pull request or merges", () => {
+    const writers = all.filter((file) => /\b(openPullRequest|createBranch|putFile|mergePullRequest)\s*\(|\/git\/refs["'`]|\/merges["'`]|pulls\.create|octokit/i.test(read(file)));
+    expect(writers).toEqual([]);
   });
 
-  it("the preview module runs lanes only inside capturePreview (Q13)", () => {
-    const code = readFileSync("lib/fixes/preview.ts", "utf8");
-    expect(code).toMatch(/capturePreview\(\(\) => runLane\(userId, request\)\)/);
-    expect(code.match(/\brunLane\(/g)?.length).toBe(2);
-    expect(code).not.toMatch(/export (async )?function runLane/);
-    expect(code).not.toMatch(/\bopenPullRequest\(|\bputFile\(|\bcreateBranch\(/);
+  it("only the PR check posts a check run", () => {
+    const callers = all.filter((file) => file !== "lib/deep/github.ts" && /\bcreateCheckRun\s*\(/.test(read(file)));
+    expect(callers).toEqual(["lib/agent/prCheck.ts"]);
   });
 
-  // AGENTS.md (Felipe 2026-12-02): ShipLock writes no code. No product code
-  // grants agent pull requests, and no route requests an agent repair.
-  it("no product code grants agent pull requests, and no route requests one", () => {
-    const calling = (pattern: RegExp) => all.filter((file) => pattern.test(readFileSync(file, "utf8"))).sort();
-    expect(calling(/"grant_agent_prs"/)).toEqual([]);
-    expect(calling(/"request_agent_repair_action"/)).toEqual(["lib/jobs/repairAction.ts"]);
-    expect(calling(/\brequestAgentRepairAction\(/)).toEqual(["lib/jobs/repairAction.ts"]);
+  // A grant of agent pull requests or a repair request would reopen the
+  // write path; nothing in product code may call either database function.
+  it("no product code grants agent pull requests or requests a repair", () => {
+    const calling = (pattern: RegExp) => all.filter((file) => pattern.test(read(file)));
+    expect(calling(/"grant_agent_prs"|"request_agent_repair_action"|"request_repair_action"/)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { getBranchSha } from "./github";
 
 // Read-only: the commit an audit reads. Kept out of github.ts, whose write
-// paths are a pinned, reviewed boundary (receipted-pr-writes).
+// paths are a pinned, reviewed boundary (no-repo-writes).
 const API = "https://api.github.com";
 const HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
 

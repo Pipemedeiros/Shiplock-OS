@@ -5,7 +5,6 @@ import { runNextGraphJob } from "./graphWorker";
 import { runNextDependencyJob } from "./dependencyWorker";
 import { runNextMonitorJob } from "./monitorWorker";
 import { runNextNotificationJob } from "./notificationWorker";
-import { runNextRepairJob } from "./repairWorker";
 import { runNextProofJob } from "./proofWorker";
 import { runNextIntelligenceJob } from "./intelligenceWorker";
 
@@ -15,8 +14,6 @@ import { runNextIntelligenceJob } from "./intelligenceWorker";
 export async function runNextJob(): Promise<boolean> {
   if (await runNextPullRequestCheckJob()) return true;
   if (await runNextNotificationJob()) return true;
-  // A customer is waiting on a clicked repair; run it before background work.
-  if (await runNextRepairJob()) return true;
   // A clicked proof: one disposable, in-process replica, bounded by its budget.
   if (await runNextProofJob()) return true;
   if (await runNextAuditJob()) return true;

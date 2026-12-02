@@ -77,9 +77,9 @@
       "check": "client-server"
     },
     {
-      "id": "receipted-pr-writes",
-      "statement": "Every PR writer stays behind the clicked and receipted repair worker.",
-      "why": "AGENTS.md: Every PR writer stays behind the clicked and receipted repair worker.",
+      "id": "no-repo-writes",
+      "statement": "ShipLock writes no code: the only GitHub write in product code is the PR check's own check run.",
+      "why": "AGENTS.md ShipLock writes no code (Felipe 2026-12-02): the customer's agent writes every fix; ShipLock never opens a branch, commits, opens a pull request, merges or deploys.",
       "severity": "block",
       "kind": "existing_test",
       "scope": [
@@ -87,82 +87,17 @@
       ],
       "enforcedBy": {
         "file": "lib/security/repoGuardrails.test.ts",
-        "test": "enforces receipted-pr-writes"
+        "test": "enforces no-repo-writes"
       },
       "testFile": "lib/security/prWrites.test.ts",
-      "testName": "each PR module is imported only by the receipted repair path",
-      "assertionDigest": "07abe0bb3a7317fd71f8a2cef5090164f21fe1466e9399a4946f2be333eccd30",
+      "testName": "only the check-run writer sends a GitHub write",
+      "assertionDigest": "537165adeaacff7d9b69757849d5f278f36499adfd2c2c90b5882f4d620fed1e",
       "sourcePins": {
-        "lib/deep/github.ts": "a90308184914f6624ffe772a601bba2837194bfe82e9283624198cef941c1279",
-        "lib/deep/githubFixRun.ts": "62bf494b3a55b2415d4da5b55b6b6c02711bd6cbd7295815f4d77a27138c207d",
-        "lib/fixes/aiFixPr.ts": "a661d8c11e0b1394d8139f5e02fbfd1fb9736ba1593ac8193601117da32720ec",
-        "lib/fixes/prRun.ts": "ed56fc3abe0df435dc15a03f0e1ee6bff6cf3839109624bab7feefdb49fc98a2",
-        "lib/fixes/pullRequestFixPr.ts": "c9fd02509b7df459970c572aab3ecc70735cdb353a95ec19199bdca1ca5d3854",
-        "lib/fixes/rateLimitPr.ts": "dbfb1054037ce1c53cf46b8ab3d325ece2779e614afed341afe8bee2f55a1ae0",
-        "lib/fixes/riskFixPr.ts": "5e803d5a41232a13fdd3aa5a4f355f70bae80181d7d6716372f90fdcf608cbdc",
-        "lib/fixes/findingFixPr.ts": "93247d2a5ed4301a4ea9e8e52d3c0b847a29010ad13fd745fd79c1f1493a2437",
-        "lib/fixes/preview.ts": "2a50ff2fa8f6f245294b5472c3312f9e541bdf41c21d1efdc6b0a45d62545201",
-        "lib/jobs/repairWorker.ts": "b3322259fbd5abcfeadae29d97cd7af42b8e36d5689f45fbe72817464437c0fb"
+        "lib/deep/github.ts": "008986f2f86557c197cffad569e28c5eb9960e30957d1c82c298cf0b664385be"
       },
       "importers": {
-        "lib/deep/githubFixRun.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/aiFixPr.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/prRun.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/pullRequestFixPr.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/rateLimitPr.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/riskFixPr.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/fixes/findingFixPr.ts": [
-          "lib/jobs/repairWorker.ts",
-          "lib/fixes/findingFixPr.ts",
-          "lib/fixes/preview.ts"
-        ],
-        "lib/deep/github.ts#openPullRequest": [
-          "lib/deep/githubFixRun.ts",
-          "lib/fixes/aiFixPr.ts",
-          "lib/fixes/prRun.ts",
-          "lib/fixes/pullRequestFixPr.ts",
-          "lib/fixes/rateLimitPr.ts",
-          "lib/fixes/riskFixPr.ts"
-        ],
-        "lib/deep/github.ts#createBranch": [
-          "lib/deep/githubFixRun.ts",
-          "lib/fixes/aiFixPr.ts",
-          "lib/fixes/prRun.ts",
-          "lib/fixes/pullRequestFixPr.ts",
-          "lib/fixes/rateLimitPr.ts",
-          "lib/fixes/riskFixPr.ts"
-        ],
-        "lib/deep/github.ts#putFile": [
-          "lib/deep/githubFixRun.ts",
-          "lib/fixes/aiFixPr.ts",
-          "lib/fixes/prRun.ts",
-          "lib/fixes/pullRequestFixPr.ts",
-          "lib/fixes/rateLimitPr.ts",
-          "lib/fixes/riskFixPr.ts"
+        "lib/deep/github.ts#createCheckRun": [
+          "lib/agent/prCheck.ts"
         ]
       }
     },
