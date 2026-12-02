@@ -38,15 +38,37 @@ export function loopInputOf(input: {
   };
 }
 
-/** Read everything the loop shows for one signed-in customer. */
-export async function loadSecurityLoopInput(userId: string): Promise<LoopInput> {
-  const [runs, repos, findings, ai, reviews, sites, providers] = await Promise.all([
-    getRuns(userId, 5), getRepositories(userId), getOpenFindings(userId), getAiActivity(userId),
+type RepositoryRows = {
+  runs: DashboardRun[]; findings: DashboardFinding[]; ai: AiActivity; reviews: PullRequestReviewView[];
+  hot: Record<string, { file: string }[]>;
+};
+
+/** Keep only one repository's rows (pure, tested). Traffic sites and provider
+ * connections stay account wide: they are not bound to a repository here. */
+export function scopeToRepository<T extends RepositoryRows>(rows: T, repo: { id: string; fullName: string }): T {
+  return { ...rows,
+    runs: rows.runs.filter((r) => r.fullName === repo.fullName),
+    findings: rows.findings.filter((f) => f.repositoryId === repo.id),
+    ai: rows.ai.available ? { ...rows.ai, checks: rows.ai.checks.filter((c) => c.repository === repo.fullName) } : rows.ai,
+    reviews: rows.reviews.filter((r) => r.repository === repo.fullName),
+    hot: repo.id in rows.hot ? { [repo.id]: rows.hot[repo.id] } : {},
+  };
+}
+
+/** Read everything the loop shows for one signed-in customer, or, with a
+ * repository, for that repository only (shiplock init and the agent's context). */
+export async function loadSecurityLoopInput(userId: string, repository?: { id: string; fullName: string }): Promise<LoopInput> {
+  const [allRuns, allRepos, allFindings, allAi, allReviews, sites, providers] = await Promise.all([
+    getRuns(userId, repository ? 20 : 5), getRepositories(userId), getOpenFindings(userId), getAiActivity(userId),
     getRecentPullRequestReviews(userId).catch(() => []), listTrafficSites(userId).catch(() => []),
     getProviderCoverage(userId).catch(() => ({ available: false, items: [] })),
   ]);
+  const scope = { runs: allRuns, findings: allFindings, ai: allAi, reviews: allReviews, hot: {} };
+  const { runs, findings, ai, reviews } = repository ? scopeToRepository(scope, repository) : scope;
+  const repos = repository ? allRepos.filter((r) => r.id === repository.id) : allRepos;
   const { finished } = auditState(runs);
   const overview = repos.length > 0 ? await loadOverviewMap({ userId, runs, latest: finished, repos, findings }) : null;
+  const hot = overview?.hot ?? {};
   return loopInputOf({ runs, ai, map: overview?.map ? mapCounts(overview.map) : null, findings, reviews,
-    trafficSites: sites.length, hot: overview?.hot ?? {}, providers });
+    trafficSites: sites.length, hot: repository ? scopeToRepository({ ...scope, hot }, repository).hot : hot, providers });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loopInputOf } from "./securityLoopData";
+import { loopInputOf, scopeToRepository } from "./securityLoopData";
 
 // The loop's input is derived from the same rows the dashboard reads.
 const run = (status: string, over: Record<string, unknown> = {}) => ({ id: status, status, fullName: "acme/app", trace: [], coverage: [],
@@ -37,5 +37,26 @@ describe("loop input", () => {
       findings: [{ repositoryId: "r1", file: "a.ts", confirmed: false }] as never, hot: { r1: [{ file: "a.ts" }] },
       providers: { available: false, items: [] } });
     expect(input.watch).toMatchObject({ hotRoutes: 1, hotWithIssue: 0, hotWithReview: 1 });
+  });
+  it("scopes every per-repository row to one repository; an unaudited one reads as not audited", () => {
+    const rows = {
+      runs: [run("complete", { fullName: "acme/other" })],
+      findings: [{ repositoryId: "r2", file: "a.ts" }, { repositoryId: "r1", file: "b.ts" }] as never,
+      ai: { available: true, paused: null, checks: [{ state: "pending", repository: "acme/other" }, { state: "pending", repository: "acme/app" }] } as never,
+      reviews: [{ verdict: "block", repository: "acme/other" }] as never,
+      hot: { r1: [{ file: "b.ts" }], r2: [{ file: "a.ts" }] },
+    };
+    const scoped = scopeToRepository(rows, { id: "r1", fullName: "acme/app" });
+    expect(scoped.runs).toEqual([]);
+    expect(scoped.findings).toEqual([{ repositoryId: "r1", file: "b.ts" }]);
+    expect(scoped.ai).toEqual({ available: true, paused: null, checks: [{ state: "pending", repository: "acme/app" }] });
+    expect(scoped.reviews).toEqual([]);
+    expect(scoped.hot).toEqual({ r1: [{ file: "b.ts" }] });
+    const input = loopInputOf({ ...scoped, map: null, trafficSites: 0, providers: { available: false, items: [] } });
+    expect(input.finished).toBeNull();
+    expect(input.fix.open).toBe(1);
+    expect(input.agent.pending).toBe(1);
+    expect(input.watch.blockedPrs).toBe(0);
+    expect(scopeToRepository({ ...rows, ai: { available: false } }, { id: "r1", fullName: "acme/app" }).ai).toEqual({ available: false });
   });
 });

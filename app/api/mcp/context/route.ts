@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   }
 
   const [runs, findings, source, loop, hot, live, reports, deploy] = await Promise.all([getRuns(ctx.userId, 20), getOpenFindings(ctx.userId),
-    loadRepositoryGraphSource(ctx.userId, repo.id), loadSecurityLoopInput(ctx.userId), getHotRoutes(ctx.userId).catch(() => ({})),
+    loadRepositoryGraphSource(ctx.userId, repo.id), loadSecurityLoopInput(ctx.userId, { id: repo.id, fullName: repo.fullName }), getHotRoutes(ctx.userId).catch(() => ({})),
     loadLiveReach(ctx.userId).catch(() => null), loadSelfCheckReports(ctx.userId).catch(() => new Map()),
     loadRepositoryDeploy(ctx.userId, repo.id).catch(() => null)]);
   // The last FINISHED audit of this repository; one still running has read
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
     repository: repo.fullName,
     lastAudit: run ? { at: run.startedAt, status: run.status } : null,
     auditInProgress: current ? { status: current.status, step: current.trace?.at(-1)?.label ?? null } : null,
-    // The same read, attack, map, fix, watch loop the dashboard shows (account wide).
+    // The same read, attack, map, fix, watch loop the dashboard shows, for this repository only.
     loop: securityLoop(loop).map(({ title, state, headline, detail }) => ({ stage: title, state, headline, detail })),
     stack: (run?.stack?.tools ?? []).map((t) => ({ name: t.name, kind: t.kind })),
     guardrails: source.routes ? deriveGuardrails(source.routes, { repository: repo.fullName, commit: null }) : null,

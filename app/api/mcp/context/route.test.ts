@@ -59,6 +59,13 @@ describe("GET /api/mcp/context", () => {
     expect(body.loop[0]).toEqual({ stage: "Read", state: "off", headline: "Not audited", detail: expect.any(String) });
   });
 
+  // 2026-12-02: init showed another repository's Map and Fix numbers for one
+  // not yet audited. The loop here is this repository's, never the account's.
+  it("reads the loop for the named repository only", async () => {
+    await get("?repository=acme/app");
+    expect(s.loop).toHaveBeenCalledWith("u", { id: "r1", fullName: "acme/app" });
+  });
+
   it("refuses without a token", async () => {
     s.auth.mockResolvedValue({ error: new Response(null, { status: 401 }) });
     expect((await get()).status).toBe(401);
