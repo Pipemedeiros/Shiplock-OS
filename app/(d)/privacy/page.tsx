@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const PROCESSORS: [string, string][] = [
   ["Supabase", "Our database and sign-in: your account, repository list, route facts, findings, and encrypted credentials."],
   ["Vercel", "Hosts ShipLock and runs its audits."],
-  ["GitHub", "The GitHub App you install: reading the repositories you select and opening pull requests you click."],
+  ["GitHub", "The GitHub App you install: reading the repositories you select and posting the pull request check on your pull requests."],
   ["Resend", "Email: the welcome email, and alerts if you turn them on. Receives your email address."],
   ["PostHog", "Product analytics, only after you accept analytics cookies. Never your code or findings."],
   ["Google Analytics", "Visit counts for shiplock.dev, only after you accept analytics cookies, with advertising signals off. Never your code or findings."],

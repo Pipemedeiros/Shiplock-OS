@@ -39,12 +39,12 @@ describe("terms of service", () => {
   const html = renderToStaticMarkup(<Terms />);
   const t = text(html);
   it("covers authorization, approvals, proofs, AI, and what a result does not mean", () => {
-    for (const fact of ["authorize", "never merges or deploys", "disposable copy", "your own AI", "does not mean your application is secure",
+    for (const fact of ["authorize", "It writes no code", "never opens, merges or deploys", "disposable copy", "your own AI", "does not mean your application is secure",
       "Free", "traffic snippet"]) expect(t, fact).toContain(fact);
   });
   it("is in the v3 frame, dated, links privacy, and has no dashes", () => {
     expect(html).toContain('class="v3');
-    expect(t).toContain("Last updated 2026-10-07");
+    expect(t).toContain("Last updated 2026-12-02");
     expect(html).toContain('href="/privacy"');
     expect(t).not.toMatch(/[–—]/);
   });

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of service" updated="2026-10-07" other={{ href: "/privacy", label: "Privacy" }}>
+    <LegalPage title="Terms of service" updated="2026-12-02" other={{ href: "/privacy", label: "Privacy" }}>
       <section>
         <h2>Plans and pricing</h2>
         <p>
@@ -49,8 +49,8 @@ export default function TermsPage() {
             A candidate is not a confirmed issue. Only an issue backed by proof, a connected service or observed traffic
             sets your status; the rest is shown to review.
           </li>
-          <li>It can prepare a pull request for you to review. It opens one only when you click, the change runs through your own CI like any other, and ShipLock never merges or deploys.</li>
-          <li>It never changes your provider settings or blocks your traffic. A rate limit or firewall rule reaches your stack only through a pull request you approve.</li>
+          <li>It writes no code. It tells your own AI what to fix and why; your AI makes the change and opens the pull request, which runs through your own CI like any other and is checked by ShipLock. ShipLock never opens, merges or deploys a pull request.</li>
+          <li>It never changes your provider settings or blocks your traffic. A rate limit or firewall rule reaches your stack only through a change you make and merge.</li>
           <li>AI reasoning runs on your own AI, under your provider&apos;s terms and your account&apos;s limits.</li>
         </ul>
       </section>
