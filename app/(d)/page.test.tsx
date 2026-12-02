@@ -38,13 +38,15 @@ describe("landing page", () => {
   });
 
   // Felipe 2026-10-21: the agent is the reader. The example session may only
-  // name tools ShipLock serves, and it stops at the person's click.
-  it("shows only real MCP tools in the agent session, ending at the customer's click", () => {
+  // name tools ShipLock serves. 2026-12-02: the agent fixes in its own branch
+  // and ShipLock checks the pull request; there is no click to open one.
+  it("shows only real MCP tools in the agent session, ending at the agent's own fix", () => {
     const names = new Set(MCP_TOOLS.map((t) => t.name));
     const shown = [...text.matchAll(/shiplock · (\w+)/g)].map((m) => m[1]);
     expect(shown.length).toBeGreaterThan(2);
     for (const n of shown) expect(names.has(n), n).toBe(true);
     expect(text).not.toContain("open_fix_pull_request(");
-    expect(text).toMatch(/one click, one receipt/);
+    expect(text).toMatch(/ShipLock checks the pull request you open/);
+    expect(text).not.toMatch(/one click, one receipt/);
   });
 });

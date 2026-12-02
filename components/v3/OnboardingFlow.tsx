@@ -191,9 +191,8 @@ function Connect() {
         <p className="v3-eyebrow">Setup</p>
         <h1 className="v3-serif" style={{ fontSize: 32, margin: "12px 0 10px" }}>Connect GitHub.</h1>
         <p className="v3-sub" style={{ maxWidth: 560 }}>
-          Read-only collection on the repositories you pick. Write access is used only to prepare a
-          new ShipLock fix branch and open a pull request for your review. We never write or merge
-          your default branch.
+          Read-only collection on the repositories you pick. The only thing ShipLock posts is its
+          check on your pull requests. It never writes code, opens a pull request or merges.
         </p>
       </div>
 

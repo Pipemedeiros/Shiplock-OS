@@ -143,9 +143,9 @@ are published. System benchmarks name workload and environment. Paid runs need F
 | `lib/agent/{attackGuard,findings,confirmed}.ts` | Hypothesis guard, confidence and ceilings, the one `confirmed` flag |
 | `lib/intelligence/reasoning.ts` | Audit to attack task, quoted-proof verification, admission for the newest audit |
 | `lib/monitoring/`, `lib/graph/` | Provider collectors, scoped facts, bound correlation |
-| `lib/agent/{prCheck,diffScan}.ts`, `lib/fixes/prRun.ts` | PR verdicts (partial never green); clicked, receipted PRs |
+| `lib/agent/{prCheck,diffScan}.ts`, `lib/fixes/` | PR verdicts (partial never green); fix guidance the agent reads through `get_fix` |
 | `lib/traffic/`, `/api/traffic/*` | Customer-side metadata observation |
-| `mcp/`, `/api/mcp/*` | Read tools, task polling, proposal submission, and a fix PR request that works only under the customer's agent pull request grant; no scan, file write or merge tool |
+| `mcp/`, `/api/mcp/*` | Read tools, task polling, proposal submission and self-check reports; no scan, file write, pull request or merge tool |
 | `scripts/corpus.cjs`, `scripts/corpusModel.ts`, `lib/eval/` | Developer harness; the only place model calls exist, never product code |
 | `supabase/migrations/` | Schema and RLS source; released only with Felipe's OK, md5-verified |
 
@@ -160,7 +160,7 @@ worker, UI and consumer before claiming a capability.
 | Central access gate; billing off does not open source access | `lib/access.ts` |
 | aal2 for any user with a verified factor; factors from the auth server; unreadable fails closed | `lib/mfa.test.ts`, `lib/dashboard.session.test.ts`, `lib/deep/proGate.test.ts`, `app/api/tokens/route.test.ts` |
 | No model SDK, host or key in product code | `lib/security/modelFunding.test.ts` |
-| Every PR needs a receipt from a click or the customer's dashboard grant; only the dashboard grants | `lib/security/prWrites.test.ts`, `app/api/mcp/approvalBoundary.test.ts` |
+| No product code writes to a customer repository; the only GitHub write is the PR check's check run | `lib/security/prWrites.test.ts`, `app/api/mcp/approvalBoundary.test.ts` |
 | Proofs need their own authorization and run only on the replica | `lib/proving/embeddedHost.test.ts` |
 | Cookie mutations refuse cross-site requests | `lib/security/sameOrigin.routes.test.ts` |
 | Email off while the switch is off | `lib/monitoring/emailKillSwitch.test.ts` |

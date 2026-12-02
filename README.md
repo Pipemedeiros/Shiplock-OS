@@ -33,7 +33,7 @@ If you read one file, read [AGENTS.md](AGENTS.md). It is the contract the work f
 | **Only confirmed issues set the status** (2026-10-07) | Scanners lose trust through noise. A code pattern alone is "To review"; only quoted proof, replica proof, a live fact or observed traffic can say Exposed or At risk. The status never says "secure" |
 | **Unknown is not absent** | Facts are observed, inferred, unknown, corroborated or proven. "We did not find it" is never written as "we checked and it is not there", and partial evidence never retires an earlier finding |
 | **Attack only sandboxes** | Proofs run on a disposable replica with synthetic data. Production is never attacked, and there are no destructive, persistence or availability tests |
-| **Every write is a click** | A fix pull request needs the customer's click and leaves a receipt. Their agent can request one only after they turn that on for the repository in the dashboard. ShipLock never merges or deploys |
+| **ShipLock writes no code** (2026-12-02) | ShipLock reads, checks and judges. The customer's agent writes every fix and opens its own pull request, and ShipLock's PR check re-reads it. ShipLock never opens, merges or deploys a pull request |
 | **The bar is set before the run** (2026-10-14) | Commercial SAST precision is commonly reported at 18 to 36%. I set 95% observed precision, a 95% lower bound of at least 88%, and the right status on 90% of repositories, before running attempt 6. It failed, and it is reported as failed |
 
 ## Architecture
@@ -53,7 +53,7 @@ If you read one file, read [AGENTS.md](AGENTS.md). It is the contract the work f
          ▲                         │
   pg_cron, every minute:           ▼
   POST /api/jobs/drain      one bounded job per call
-                            (audit, source, graph, monitor, pr-check, repair, proof, ...)
+                            (audit, source, graph, monitor, pr-check, proof, ...)
                                    │
           ┌────────────────────────┼─────────────────────────────┐
           ▼                        ▼                             ▼
@@ -66,12 +66,12 @@ The web tier never does long work inline. A request authenticates the user, chec
 
 ### The queue (`lib/jobs/`, `supabase/migrations/056_durable_jobs.sql`)
 
-Every piece of background work is a row in `execution_jobs` with a kind (`audit`, `source`, `graph`, `monitor`, `dependency`, `pr-check`, `notification`, `repair`, `intelligence`, `proof`) and an idempotency key, so a retried webhook or a double click queues one job, not two.
+Every piece of background work is a row in `execution_jobs` with a kind (`audit`, `source`, `graph`, `monitor`, `dependency`, `pr-check`, `notification`, `intelligence`, `proof`; `repair` is retired and never enqueued) and an idempotency key, so a retried webhook or a double click queues one job, not two.
 
 - **Claim with a lease.** `claimJob` leases the next job for 120 seconds and returns a lease token. Long provider reads extend the lease (`withLeaseHeartbeat`).
 - **Fencing.** A worker's writes go through SQL functions that check the live lease token. A worker that stalled past its lease cannot write stale results over the job's new owner.
 - **Bounded retries.** A failed job is retried up to 5 times with exponential backoff capped at 300 seconds, then marked dead. A permanent error ends it at once.
-- **Priority.** `runNextJob` in `lib/jobs/worker.ts` takes work a customer is waiting on first (pull request checks, clicked fixes and proofs, audits), then background refreshes.
+- **Priority.** `runNextJob` in `lib/jobs/worker.ts` takes work a customer is waiting on first (pull request checks, clicked proofs, audits), then background refreshes.
 - **Waking up.** In production a Supabase `pg_cron` job calls `POST /api/jobs/drain` every minute (migration 094); each call runs one job. A daily Vercel cron (`/api/monitor/scheduled`) admits due rechecks and prunes old data. Locally, `npm run worker:audit` drains and schedules from your machine.
 
 ### An audit, step by step (`lib/agent/audit.ts`)
@@ -84,7 +84,7 @@ Every piece of background work is a row in `execution_jobs` with a kind (`audit`
 6. **Hand reasoning to the customer's agent** (`lib/intelligence/reasoning.ts`): the ranked routes become tasks. The agent proposes attacks over MCP; `lib/agent/attackGuard.ts` admits a proposal only if every quoted line matches the file at that commit, then `lib/agent/findings.ts` caps its severity by what the code shows.
 7. **Store and explain**: findings, the Coverage record of everything not read, the route map, and a progress trace written step by step so the dashboard shows work as it happens.
 
-No step writes to the customer's repository. A fix is a separate job after a separate click.
+No step writes to the customer's repository.
 
 ### Cross-layer detection (`lib/graph/`)
 
@@ -98,7 +98,7 @@ When a policy looks like it leaks rows between tenants, the customer can authori
 
 ### Fixes (`lib/fixes/`)
 
-A fix is either an allowlisted mechanical change (a migration file, a dependency bump, security headers, workflow permissions, disabling production source maps, removing secret logging, a rate limit) or a fix-request file the customer's agent can act on. The click creates a receipt and a `repair` job; the worker re-resolves the finding and the files server side, opens a branch and a pull request labeled "ShipLock", and records the outcome. A preview (`lib/fixes/preview.ts`) shows exactly what the click would write before anyone clicks. ShipLock never merges.
+ShipLock writes no code. For each open finding, `get_fix` gives the customer's agent the lane (an allowlisted mechanical change such as a migration file, a dependency bump, security headers, workflow permissions, disabling production source maps or removing secret logging, or a decision that stays with the customer), the seed content and the target file. The agent makes the change in its own checkout and opens the pull request; ShipLock's PR check re-reads it. ShipLock never opens, merges or deploys a pull request.
 
 ### Watching
 
@@ -116,7 +116,7 @@ The customer creates a token in Settings and points their agent at `https://ship
 | Rule | Enforced by |
 |---|---|
 | No model SDK, host or key in product code | `lib/security/modelFunding.test.ts` |
-| Every pull request write has a receipt from a click or the dashboard grant | `lib/security/prWrites.test.ts`, `app/api/mcp/approvalBoundary.test.ts` |
+| No product code writes to a customer repository; the only GitHub write is the PR check's check run | `lib/security/prWrites.test.ts`, `app/api/mcp/approvalBoundary.test.ts` |
 | Proofs need their own authorization and run only on the replica | `lib/proving/embeddedHost.test.ts` |
 | Only read-only SQL reaches a customer database | `assertReadOnly` in `lib/deep/supabaseMgmt.ts` |
 | Outbound requests to customer hosts go through an SSRF guard | `lib/security/ssrfGuard.ts` |
@@ -161,7 +161,7 @@ A path through the code in the order the product runs:
 5. `lib/agent/attackGuard.ts`, `lib/agent/findings.ts`, `lib/agent/confirmed.ts`: how a model's claim is checked, capped, and either confirmed or left to review.
 6. `lib/graph/graph.ts` and `lib/graph/attackPaths.ts`: the cross-layer join.
 7. `lib/proving/replica.ts` and `lib/proving/embeddedHost.ts`: reproduction on a replica.
-8. `lib/fixes/prRun.ts` and `lib/jobs/repairWorker.ts`: a click becoming a pull request.
+8. `lib/fixes/` and `app/api/mcp/fix/route.ts`: the fix guidance an agent reads.
 9. `lib/eval/`: how the product was measured.
 
 Tests sit next to the code they cover (`foo.ts` and `foo.test.ts`). Comments explain why something is the way it is, often with the date and the observation that forced it.
@@ -199,7 +199,7 @@ Running audits needs real services:
 | Supabase project | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Apply `supabase/migrations/` in order; enable the auth providers you want and set the site URL |
 | App settings | `NEXT_PUBLIC_APP_URL`, `ENCRYPTION_KEY` (`openssl rand -base64 32`), `CRON_SECRET` | Required at startup (`lib/env.ts`) |
 | Email | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Required by the config schema; alert emails are switched off in code |
-| GitHub App | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_WEBHOOK_SECRET` | Setup URL `<app>/api/deep/github/callback`, webhook `<app>/api/monitor/github`; permissions: contents (read and write), pull requests and checks (write), metadata (read) |
+| GitHub App | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_WEBHOOK_SECRET` | Setup URL `<app>/api/deep/github/callback`, webhook `<app>/api/monitor/github`; permissions: contents, pull requests and metadata (read), checks (write) |
 | Worker | `SHIPLOCK_BASE_URL`, `CRON_SECRET` | `npm run worker:audit` drains the queue from your machine, or keep migration 094's `pg_cron` job (needs `pg_net` and the Vault secrets `shiplock_drain_url` and `shiplock_cron_secret`) |
 
 Optional Supabase OAuth, Vercel integration and Better Auth variables are listed in `lib/env.ts`, each with a comment on what happens when it is unset.
@@ -225,7 +225,7 @@ Limits, stated plainly: production was migrated one release at a time, so buildi
 | `lib/monitoring/` | Provider collectors, snapshots and rechecks |
 | `lib/intelligence/` | Tasks for the customer's agent and quoted-proof verification |
 | `lib/proving/` | Replica proofs on embedded Postgres |
-| `lib/fixes/` | Fix lanes, previews and pull requests |
+| `lib/fixes/` | Fix lanes and guidance for the customer's agent |
 | `lib/jobs/` | The leased job queue and its workers |
 | `lib/traffic/` | Customer-side traffic metadata and detection |
 | `lib/security/` | SSRF guard, same-origin checks, live-site checks, repository guardrails |

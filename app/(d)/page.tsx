@@ -75,7 +75,7 @@ export default function Landing() {
             { h: "Read", who: "ShipLock", b: "Every deterministic check. Unread stays unread." },
             { h: "Attack", who: "Your agent", b: "Proposes attacks, checked against the quoted lines." },
             { h: "Map", who: "ShipLock", b: "Wrong routes and what they reach." },
-            { h: "Fix", who: "You", b: "A pull request on your click, with a receipt. ShipLock never merges or deploys." },
+            { h: "Fix", who: "Your agent", b: "Your agent writes the fix. ShipLock checks it, and never merges or deploys." },
             { h: "Watch", who: "ShipLock", b: "PR checks, rechecks, live config and traffic." },
           ].map((c, i) => (
             <li key={c.h} className="v3-rail-step">

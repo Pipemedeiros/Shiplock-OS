@@ -15,7 +15,7 @@ const LINES: { k: "tool" | "out" | "crit" | "code" | "done"; t: string; s?: stri
   { k: "code", t: '14  .from("invoices").select("*").eq("id", id)', s: "no workspace filter on this query" },
   { k: "tool", t: "shiplock", s: "get_fix" },
   { k: "out", t: 'add .eq("workspace_id", session.workspaceId) · mechanical' },
-  { k: "done", t: "Proposed. Open the pull request in ShipLock: one click, one receipt." },
+  { k: "done", t: "Fixed in your branch. ShipLock checks the pull request you open." },
 ];
 
 export function AgentSession() {
