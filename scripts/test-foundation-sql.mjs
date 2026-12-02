@@ -1812,5 +1812,39 @@ try {
     // Other job kinds still enqueue; historical repair rows stay valid.
     assert.match((await db.query("select pg_get_constraintdef(oid) as d from pg_constraint where conname='execution_jobs_kind_check'")).rows[0].d,/'repair'/);
   });
+  // 115: terminal sign-in. Hashed device secret, typed code, ten minutes,
+  // approved by the signed-in user, claimed exactly once, service only.
+  await check("CLI logins are typed, approved once, claimed once and service only (115)", async () => {
+    await db.exec("reset role");
+    await db.exec(await readFile(new URL("../supabase/migrations/115_cli_logins.sql", import.meta.url), "utf8"));
+    const dev="a".repeat(64), dev2="b".repeat(64);
+    await db.exec("set role service_role");
+    const start=(hash,code,client="Felipe's laptop")=>db.query("select public.start_cli_login($1,$2,$3)",[hash,code,client]);
+    const claim=(hash)=>db.query("select * from public.claim_cli_login($1)",[hash]).then((r)=>r.rows[0]);
+    const approve=(user,code)=>db.query("select public.approve_cli_login($1,$2) as c",[user,code]).then((r)=>r.rows[0].c);
+    await start(dev,"ABCD2345");
+    await assert.rejects(start(dev2,"ABCD2345"));          // an open code is unique
+    await assert.rejects(start("not-a-hash","WXYZ2345"));   // only a SHA-256 is stored
+    await assert.rejects(start(dev2,"abcd0001"));           // the alphabet has no 0, 1, I, O or lowercase
+    assert.deepEqual(await claim(dev),{status:"pending",user_id:null,client_name:null});
+    assert.equal(await approve(u1,"ABCD2345"),"Felipe's laptop");
+    await assert.rejects(approve(u2,"ABCD2345"),/login unavailable/); // approved once, by one user
+    assert.deepEqual(await claim(dev),{status:"approved",user_id:u1,client_name:"Felipe's laptop"});
+    assert.equal((await claim(dev)).status,"unavailable");   // claimed once
+    assert.equal((await claim("c".repeat(64))).status,"unavailable");
+    await start(dev2,"WXYZ2345");
+    await db.exec("reset role");
+    await db.query("update public.cli_logins set expires_at=now()-interval '1 second' where device_hash=$1",[dev2]);
+    await db.exec("set role service_role");
+    await assert.rejects(approve(u1,"WXYZ2345"),/login unavailable/);
+    assert.equal((await claim(dev2)).status,"unavailable");  // expired
+    await start("d".repeat(64),"WXYZ2345");                   // an expired code frees up
+    await db.exec("reset role");
+    for (const role of ["anon","authenticated"]) {
+      for (const fn of ["start_cli_login(text,text,text)","approve_cli_login(uuid,text)","claim_cli_login(text)"])
+        assert.equal((await db.query("select has_function_privilege($1,$2,'execute') ok",[role,`public.${fn}`])).rows[0].ok,false,`${role} ${fn}`);
+      assert.equal((await db.query("select has_table_privilege($1,'public.cli_logins','select') ok",[role])).rows[0].ok,false,`${role} reads no login`);
+    }
+  });
   console.log(`${checks} SQL checks passed. Single-connection PostgreSQL WASM; multi-session contention and hosted Supabase remain unverified.`);
 } finally { await db.close(); }

@@ -27,6 +27,7 @@ const routes: [string, () => Promise<object>][] = [
   ["proving/run", () => import("@/app/api/proving/run/route")],
   ["auth/welcome", () => import("@/app/api/auth/welcome/route")],
   ["app-url", () => import("@/app/api/app-url/route")],
+  ["cli/approve", () => import("@/app/api/cli/approve/route")],
 ];
 
 describe("cookie-authenticated mutations refuse cross-site requests first", () => {
