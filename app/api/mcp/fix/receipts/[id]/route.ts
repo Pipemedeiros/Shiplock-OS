@@ -4,7 +4,7 @@ import { authMcp } from "@/lib/mcpAuth";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 /** MCP tool `get_fix_pull_request`: the outcome of a fix PR request, for the
- * token owner only. Same answer as the dashboard's /api/fix/receipts/[id]. */
+ * token owner only. */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await authMcp(req);
   if ("error" in ctx) return ctx.error;

@@ -115,7 +115,7 @@ describe("scope page", () => {
   });
 
   it("covers the five areas by name, and names none it does not do", () => {
-    for (const area of ["Repository audit", "Merge check", "Source scanning", "Fix pull requests", "Database connection"]) {
+    for (const area of ["Repository audit", "Merge check", "Source scanning", "Fixes by your agent", "Database connection"]) {
       expect(COVERAGE).toContain(area);
     }
     // Claimed until 2026-09-03; none was true on a GitHub-only account.
@@ -133,16 +133,14 @@ describe("scope page", () => {
     expect(COVERAGE).not.toMatch(/\$\d+ per month|no cancellation fee|seven days free/i);
   });
 
-  // There is no per-account autonomy switch in the code; the only thing the
-  // product creates only after an explicit fix action is a pull request, and it
-  // never merges one (app/api/fix/pr/route.ts).
-  it("says the only thing it creates is a pull request, and that it never merges", () => {
-    expect(COVERAGE).toMatch(/never merge/i);
-    expect(COVERAGE).not.toMatch(/off by default/i);
+  // ShipLock writes no code (AGENTS.md, Felipe 2026-12-02): the agent fixes,
+  // ShipLock never opens, merges or deploys a pull request.
+  it("says the agent writes every fix and ShipLock opens no pull request", () => {
+    expect(COVERAGE).toMatch(/never opens, merges or deploys/i);
+    expect(COVERAGE).not.toMatch(/off by default|only after you click|The only thing we create is a pull request/i);
   });
 
   it("does not claim an audit itself opens a pull request", () => {
-    expect(COVERAGE).toMatch(/only after you click/i);
     expect(COVERAGE).not.toMatch(/after an audit, a pull request is opened/i);
   });
 });

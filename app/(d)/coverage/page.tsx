@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Scope of engagement",
   description:
-    "What ShipLock does today, read from the code that does it: a repository audit that traces who can reach which data, a merge check on pull requests, committed-secret and dependency scanning, and fix pull requests you approve. The boundaries of each are stated plainly.",
+    "What ShipLock does today, read from the code that does it: a repository audit that traces who can reach which data, a merge check on pull requests, committed-secret and dependency scanning, and fix guidance your own agent applies. The boundaries of each are stated plainly.",
 };
 
 // EVERY CLAIM BELOW NAMES THE CODE THAT MAKES IT TRUE. Rewritten 2026-09-03
@@ -86,17 +86,17 @@ const AREAS = [
   },
   {
     id: "04",
-    name: "Fix pull requests",
-    // app/api/fix/pr/route.ts is a separate explicit action.
-    // lib/agent/approvalBoundary.test.ts prevents audits from calling a write
-    // path. lib/agent/fixPr.ts never authors authorization logic.
-    lead: "After you approve a fix action, it arrives as a pull request on its own branch off your default branch. We never merge it.",
+    name: "Fixes by your agent",
+    // AGENTS.md (Felipe 2026-12-02): ShipLock writes no code. get_fix over MCP
+    // hands the finding, its evidence and the change to the customer's agent;
+    // lib/security/prWrites.test.ts keeps every PR writer out of product code.
+    lead: "Your coding agent writes the fix in its own session. ShipLock gives it the finding, the evidence and the change it describes, then checks the pull request your agent opens. ShipLock never opens, merges or deploys one.",
     detail: [
-      "An audit only records evidence and findings. A branch or pull request is created only after you click its fix action; retries recover the same deterministic ShipLock branch or open pull request when possible.",
+      "An audit only records evidence and findings. Your agent reads them over MCP and decides how to apply them in your code.",
       "A finding closes on evidence: when a later audit no longer reproduces it, it is archived rather than waiting for someone to mark it done.",
     ],
     limit:
-      "Authorisation rules, ownership checks and injection fixes are never machine-authored. Those pull requests are drafts that mark where the change belongs, for you or your coding agent to complete. A leaked credential is a rotation, and no pull request is offered for it. Nothing here demonstrates a fix by re-running an attack; there is no production proof runner today.",
+      "Authorisation rules, ownership checks and injection fixes need your judgment; the guidance marks where the change belongs, not how your business rule should read. A leaked credential is a rotation, not a code change. A suggestion is not proof it cannot break production, and nothing here demonstrates a fix by re-running an attack.",
   },
   {
     id: "05",
@@ -183,8 +183,8 @@ export default function CoveragePage() {
             price will be on this page before it applies to anyone.
           </p>
           <p>
-            Nothing here writes to your systems. The only thing we create is a pull request on
-            your repository, and you decide whether it merges. Full terms are on the{" "}
+            Nothing here writes to your systems or your repository. Your agent writes every
+            change, and you decide whether it merges. Full terms are on the{" "}
             <Link href="/terms" className="v3-vr-link">terms page</Link>, and what we store is described on the{" "}
             <Link href="/privacy" className="v3-vr-link">privacy page</Link>.
           </p>
