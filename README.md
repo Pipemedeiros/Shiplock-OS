@@ -199,7 +199,7 @@ Running audits needs real services:
 | Supabase project | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Apply `supabase/migrations/` in order; enable the auth providers you want and set the site URL |
 | App settings | `NEXT_PUBLIC_APP_URL`, `ENCRYPTION_KEY` (`openssl rand -base64 32`), `CRON_SECRET` | Required at startup (`lib/env.ts`) |
 | Email | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Required by the config schema; alert emails are switched off in code |
-| GitHub App | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_WEBHOOK_SECRET` | Setup URL `<app>/api/deep/github/callback`, webhook `<app>/api/monitor/github`; permissions: contents, pull requests and metadata (read), checks (write) |
+| GitHub App | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`, `GITHUB_WEBHOOK_SECRET` | Setup URL `<app>/api/deep/github/callback`, webhook `<app>/api/monitor/github`; permissions: contents and pull requests (read and write: kept for the planned onboarding and rules pull requests the customer merges), checks (write), metadata (read) |
 | Worker | `SHIPLOCK_BASE_URL`, `CRON_SECRET` | `npm run worker:audit` drains the queue from your machine, or keep migration 094's `pg_cron` job (needs `pg_net` and the Vault secrets `shiplock_drain_url` and `shiplock_cron_secret`) |
 
 Optional Supabase OAuth, Vercel integration and Better Auth variables are listed in `lib/env.ts`, each with a comment on what happens when it is unset.
