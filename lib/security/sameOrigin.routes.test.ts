@@ -9,13 +9,10 @@ vi.mock("@/lib/supabase", () => ({ getSupabaseAdmin: touched }));
 vi.mock("@/lib/supabaseServer", () => ({ getSupabaseServer: touched }));
 vi.mock("@/lib/dashboard", () => ({ requireDashboardSession: touched }));
 
-vi.mock("@/lib/betterAuth", () => ({ getBetterAuth: touched, isBetterAuthConfigured: touched }));
-
 const routes: [string, () => Promise<object>][] = [
   ["deep/postgres/repository", () => import("@/app/api/deep/postgres/repository/route")],
   ["deep/supabase/repository", () => import("@/app/api/deep/supabase/repository/route")],
   ["intelligence/connection", () => import("@/app/api/intelligence/connection/route")],
-  ["2fa/[...all]", () => import("@/app/api/2fa/[...all]/route")],
   ["repos", () => import("@/app/api/repos/route")],
   ["deep/supabase/scan", () => import("@/app/api/deep/supabase/scan/route")],
   ["deep/supabase/disconnect", () => import("@/app/api/deep/supabase/disconnect/route")],
