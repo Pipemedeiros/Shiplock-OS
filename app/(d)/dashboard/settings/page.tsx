@@ -10,8 +10,6 @@ import { IntelligencePanel } from "@/components/d/IntelligencePanel";
 import { AgentPrsPanel } from "@/components/d/AgentPrsPanel";
 import { TrafficSites } from "@/components/d/TrafficSites";
 import { AppUrlPanel } from "@/components/d/AppUrlPanel";
-import { BILLING_ENABLED } from "@/lib/access";
-import { BillingActions } from "@/components/v3/BillingActions";
 import { SignOutButton } from "@/components/sign-out-button";
 import { TwoStepCard } from "@/components/v3/TwoStep";
 
@@ -32,7 +30,7 @@ export default async function SettingsPage() {
     admin
       .from("user_profiles")
       .select(
-        "github_installation_id, is_paid, supabase_mgmt_token_encrypted, supabase_mgmt_project_ref, monitored_project_url, monitored_anon_key_encrypted, postgres_dsn_encrypted, postgres_display, verified_report_enabled, verified_report_token, monitored_app_url, stripe_customer_id"
+        "github_installation_id, is_paid, supabase_mgmt_token_encrypted, supabase_mgmt_project_ref, monitored_project_url, monitored_anon_key_encrypted, postgres_dsn_encrypted, postgres_display, verified_report_enabled, verified_report_token, monitored_app_url"
       )
       .eq("id", userId)
       .single(),
@@ -194,13 +192,8 @@ export default async function SettingsPage() {
               <div className="v3-setting">
                 <div>
                   <b>{profile?.is_paid ? "Pro" : "Free"}</b>
-                  <small>
-                    {BILLING_ENABLED
-                      ? profile?.stripe_customer_id ? "Billed through Stripe. Change your card, see invoices or cancel there." : "No subscription on this account."
-                      : "ShipLock is free while it is in preview. There is nothing to pay and no card on file."}
-                  </small>
+                  <small>ShipLock is free while it is in preview. There is nothing to pay and no card on file.</small>
                 </div>
-                {profile?.stripe_customer_id ? <BillingActions /> : null}
               </div>
             </div>
           </div>

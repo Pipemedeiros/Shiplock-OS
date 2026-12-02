@@ -4,8 +4,8 @@ import { checkBadgeInstalled } from "@/lib/verified/badgeCheck";
 import { hasProductAccess } from "@/lib/access";
 import { bearerMfaOk } from "@/lib/mfa";
 
-// Owner control for the public "ShipLock Verified" report. Bearer auth (mirrors
-// /api/portal). Actions: enable (mint token + turn on), disable (turn
+// Owner control for the public "ShipLock Verified" report. Bearer auth.
+// Actions: enable (mint token + turn on), disable (turn
 // off, keep token), rotate (mint a fresh token — invalidates the old link).
 // Generic errors; never leaks DB internals.
 

@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Settings is a full account page: plan and billing (manage, cancel),
+// Settings is a full account page: the plan (free in preview),
 // sign out, and a stated path to deleting the account.
 const page = readFileSync("app/(d)/dashboard/settings/page.tsx", "utf8");
 
 describe("settings account sections", () => {
-  it("reads the caller's own Stripe customer to decide whether billing actions show", () => {
-    expect(page).toMatch(/stripe_customer_id/);
-    expect(page).toMatch(/<BillingActions \/>/);
+  it("says the preview is free, with no card and no billing actions", () => {
+    expect(page).toMatch(/free while it is in preview/);
+    expect(page).not.toMatch(/stripe_customer_id|BillingActions/);
   });
 
   it("has sign out and a delete account path that matches the privacy page", () => {
