@@ -34,6 +34,10 @@ describe("CliApproveView", () => {
     expect(view({ error: "Try again in a moment." })).toMatch(/role="alert"[^>]*>Try again in a moment/);
   });
 
+  it("wraps a long terminal name or code instead of scrolling sideways on a phone", () => {
+    expect(view()).toMatch(/class="v3-card" style="[^"]*overflow-wrap:anywhere/);
+  });
+
   it("keeps dashes out of its copy", () => {
     for (const s of ["ready", "authorized", "invalid", "cancelled"] as const)
       expect(text(view({ state: s, code: "x" }))).not.toMatch(/[–—]| - /);

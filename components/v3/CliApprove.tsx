@@ -20,7 +20,7 @@ export function CliApproveView({ state, client, code, error, returning, onAuthor
   onAuthorize: () => void; onCancel: () => void;
 }) {
   return (
-    <div className="v3-card" style={{ width: "100%", maxWidth: 440 }}>
+    <div className="v3-card" style={{ width: "100%", maxWidth: 440, minWidth: 0, overflowWrap: "anywhere" }}>
       <div className="v3-card-p" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {state === "invalid" ? (
           <>
