@@ -8,17 +8,17 @@
 import { useEffect, useState } from "react";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 
-/** Flip to true in the same change that publishes `shiplock-mcp` to npm.
- * Until then no command names the package; Claude Code connects to the hosted
- * endpoint instead (httpCommand), which needs no package. */
-const MCP_PACKAGE_PUBLISHED = false;
+/** The `shiplock` npm package (mcp/) is published. npx resolves the package
+ * name, not a bin, so the server runs as `npx -y shiplock mcp`. Set false to
+ * fall back to the hosted endpoint (httpCommand), which needs no package. */
+const MCP_PACKAGE_PUBLISHED = true;
 
 interface TokenMeta { id: string; name: string; created_at: string; last_used_at: string | null }
 type Host = "claude-code" | "codex" | "chatgpt";
 
 export function setupCommand(host: "claude-code" | "codex", token: string): string {
-  if (host === "claude-code") return `claude mcp add shiplock --env SHIPLOCK_TOKEN=${token} -- npx -y shiplock-mcp`;
-  return `[mcp_servers.shiplock]\ncommand = "npx"\nargs = ["-y", "shiplock-mcp"]\nenv = { SHIPLOCK_TOKEN = "${token}" }`;
+  if (host === "claude-code") return `claude mcp add shiplock --env SHIPLOCK_TOKEN=${token} -- npx -y shiplock mcp`;
+  return `[mcp_servers.shiplock]\ncommand = "npx"\nargs = ["-y", "shiplock", "mcp"]\nenv = { SHIPLOCK_TOKEN = "${token}" }`;
 }
 
 /** Codex to the hosted endpoint over streamable HTTP: the config names the

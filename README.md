@@ -231,7 +231,7 @@ Limits, stated plainly: production was migrated one release at a time, so buildi
 | `lib/security/` | SSRF guard, same-origin checks, live-site checks, repository guardrails |
 | `lib/eval/`, `scripts/corpus.cjs` | Evaluation harness |
 | `components/v3/` | Dashboard UI |
-| `mcp/` | Local stdio MCP server (`shiplock-mcp`, not published to npm) |
+| `mcp/` | The `shiplock` npm package: `npx shiplock init` signs in and adds ShipLock to `.mcp.json`; `npx shiplock mcp` is the local stdio MCP server |
 | `supabase/migrations/` | Schema and row level security |
 
 About 53,500 lines of TypeScript and JavaScript outside tests, 389 test files, 113 SQL migrations.

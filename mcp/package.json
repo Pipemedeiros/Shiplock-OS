@@ -1,7 +1,24 @@
 {
   "name": "shiplock",
   "version": "0.4.0",
-  "description": "ShipLock in your terminal: sign in, connect a GitHub repository and give your coding agent (Claude Code, Cursor, Codex) its security findings over MCP. ShipLock writes no code.",
+  "description": "ShipLock in your terminal: sign in, add ShipLock to your repository's .mcp.json, and give your coding agent its security findings over MCP. ShipLock writes no code.",
+  "license": "MIT",
+  "homepage": "https://shiplock.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Pipemedeiros/Shiplock-OS.git",
+    "directory": "mcp"
+  },
+  "keywords": [
+    "security",
+    "mcp",
+    "claude-code",
+    "cursor",
+    "codex",
+    "nextjs",
+    "supabase",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "shiplock": "cli.mjs",

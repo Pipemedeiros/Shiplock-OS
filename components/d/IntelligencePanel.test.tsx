@@ -28,8 +28,7 @@ describe("IntelligencePanel", () => {
     const out = html();
     expect(out).toContain("your agent spends its own allowance");
     // Every account can connect its own agent over MCP (Felipe 2026-09-23).
-    // Until shiplock-mcp is published, Claude Code connects to the hosted
-    // endpoint and nothing names the unpublished package.
+    // The setup command appears only with a freshly created token.
     expect(out).toContain("Create a token");
     expect(out).not.toContain("npx");
   });

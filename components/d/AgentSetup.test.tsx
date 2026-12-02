@@ -8,10 +8,17 @@ const html = (props: Partial<Parameters<typeof AgentSetupView>[0]> & { host: Par
 
 describe("AgentSetup (MCP for every account)", () => {
   it("gives Claude Code and Codex the exact setup for the published package", () => {
-    expect(setupCommand("claude-code", "tok")).toBe("claude mcp add shiplock --env SHIPLOCK_TOKEN=tok -- npx -y shiplock-mcp");
+    expect(setupCommand("claude-code", "tok")).toBe("claude mcp add shiplock --env SHIPLOCK_TOKEN=tok -- npx -y shiplock mcp");
     expect(setupCommand("codex", "tok")).toContain('[mcp_servers.shiplock]');
-    expect(setupCommand("codex", "tok")).toContain('args = ["-y", "shiplock-mcp"]');
+    expect(setupCommand("codex", "tok")).toContain('args = ["-y", "shiplock", "mcp"]');
     expect(setupCommand("codex", "tok")).toContain('SHIPLOCK_TOKEN = "tok"');
+  });
+
+  it("uses the published npm package by default (shiplock 0.4.0), by its package name", () => {
+    const { published: _, ...unset } = base;
+    const out = renderToStaticMarkup(AgentSetupView({ ...unset, host: "claude-code", fresh: "tok" }));
+    expect(out).toContain("npx -y shiplock mcp");
+    expect(out).not.toContain("shiplock-mcp");
   });
 
   it("shows a fresh token once with its command, and warns it will not be shown again", () => {
