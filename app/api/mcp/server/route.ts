@@ -7,8 +7,6 @@ import { GET as guardrails } from "@/app/api/mcp/guardrails/route";
 import { GET as tasks } from "@/app/api/mcp/intelligence/tasks/route";
 import { GET as task } from "@/app/api/mcp/intelligence/tasks/[id]/route";
 import { POST as taskResult } from "@/app/api/mcp/intelligence/tasks/[id]/result/route";
-import { POST as fixPr } from "@/app/api/mcp/fix/pr/route";
-import { GET as fixReceipt } from "@/app/api/mcp/fix/receipts/[id]/route";
 import { POST as selfCheckReport } from "@/app/api/mcp/self-check/route";
 import { GET as brief } from "@/app/api/mcp/brief/route";
 import { GET as posture } from "@/app/api/mcp/posture/route";
@@ -68,12 +66,6 @@ async function callTool(origin: string, auth: string, name: unknown, args: Recor
     case "submit_intelligence_result": {
       const id = taskId(args.taskId);
       return route(origin, auth, taskResult as Handler, `/api/mcp/intelligence/tasks/${id}/result`, { id, body: { result: args.result } });
-    }
-    case "open_fix_pull_request":
-      return route(origin, auth, fixPr as Handler, "/api/mcp/fix/pr", { body: { findingId: args.findingId } });
-    case "get_fix_pull_request": {
-      const id = uuid(args.receiptId, "receiptId must be a UUID");
-      return route(origin, auth, fixReceipt as Handler, `/api/mcp/fix/receipts/${id}`, { id });
     }
     case "report_self_check":
       return route(origin, auth, selfCheckReport as Handler, "/api/mcp/self-check",

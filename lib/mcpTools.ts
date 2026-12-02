@@ -51,18 +51,6 @@ export const MCP_TOOLS = [
     },
   },
   {
-    name: "open_fix_pull_request",
-    description:
-      "Ask ShipLock to open the fix pull request for one open finding, by the id get_security_context returns. Works only where the customer turned agent pull requests on for that repository in ShipLock (Settings, Agent pull requests) after reading the risks; otherwise it says so and opens nothing. ShipLock builds the change from its own records (you send no content), opens it on a new branch so the customer's CI runs, and never merges. Findings about who may see what (fixKind manual) get no pull request. Returns a receiptId.",
-    inputSchema: { type: "object", properties: { findingId: { type: "string" } }, required: ["findingId"], additionalProperties: false },
-  },
-  {
-    name: "get_fix_pull_request",
-    description:
-      "Read the outcome of a fix pull request you asked for: status queued, opened (with its url), failed or uncertain (with the reason), and mergedAt once the customer merges it.",
-    inputSchema: { type: "object", properties: { receiptId: { type: "string" } }, required: ["receiptId"], additionalProperties: false },
-  },
-  {
     name: "report_self_check",
     description:
       "Report what one self-check showed. get_security_context gives some findings a selfCheck: one harmless curl with an id that cannot exist, so it reads and changes nothing. Run it yourself against the customer's local or preview app, never production, then send the finding id, the HTTP status you got, and the host you ran it against (for example localhost:3000). ShipLock records its own method and path for that finding, refuses the production address, and shows your report on the finding as a test your agent ran, never as proof; it changes no status. Pass repository as owner/name when the id is open in more than one repository.",

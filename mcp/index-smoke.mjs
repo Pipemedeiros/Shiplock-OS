@@ -38,8 +38,8 @@ try {
   await client.connect(transport, { timeout: 10_000 });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((tool) => tool.name).sort(),
-    ["get_fix", "get_fix_pull_request", "get_guardrails", "get_intelligence_task", "get_security_context", "list_findings",
-      "list_intelligence_tasks", "open_fix_pull_request", "report_self_check", "submit_intelligence_result"]);
+    ["get_fix", "get_guardrails", "get_intelligence_task", "get_security_context", "list_findings",
+      "list_intelligence_tasks", "report_self_check", "submit_intelligence_result"]);
   for (const tool of tools) assert.doesNotMatch(tool.name, /scan|write|merge|deploy/i);
   const call = (name, args = {}) => client.callTool({ name, arguments: args }, undefined, { timeout: 10_000 });
   const text = (response) => { assert.notEqual(response.isError, true); return JSON.parse(response.content[0].text); };

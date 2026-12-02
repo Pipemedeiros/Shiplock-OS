@@ -109,7 +109,7 @@ A fix is either an allowlisted mechanical change (a migration file, a dependency
 
 ### The agent connection (`mcp/`, `app/api/mcp/`)
 
-The customer creates a token in Settings and points their agent at `https://shiplock.dev/api/mcp/server`. It exposes 10 tools: `list_findings`, `get_security_context`, `get_guardrails`, `get_fix`, `list_intelligence_tasks`, `get_intelligence_task`, `submit_intelligence_result`, `report_self_check`, `open_fix_pull_request`, `get_fix_pull_request`. No tool scans, writes a file or merges. `open_fix_pull_request` works only if the customer turned on agent pull requests for that repository in the dashboard, and it goes through the same queue, cap and receipt as a click. An offline agent leaves its tasks visibly pending, never clean.
+The customer creates a token in Settings and points their agent at `https://shiplock.dev/api/mcp/server`. It exposes 8 tools: `list_findings`, `get_security_context`, `get_guardrails`, `get_fix`, `list_intelligence_tasks`, `get_intelligence_task`, `submit_intelligence_result`, `report_self_check`. No tool scans, writes a file, opens a pull request or merges: the agent makes each fix in its own checkout and ShipLock's PR check re-reads it. An offline agent leaves its tasks visibly pending, never clean.
 
 ### Security boundaries the tests enforce
 

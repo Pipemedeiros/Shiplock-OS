@@ -4,10 +4,10 @@ import { getFixFindings } from "@/lib/fixes/findings";
 import { fixLane } from "@/lib/fixes/lane";
 import { buildMigrationFix, buildCodeFix, buildDeepLink } from "@/lib/fixes/content";
 
-// MCP tool `get_fix`: the full fix for one finding — its lane, the seed content
+// MCP tool `get_fix`: the full fix for one finding: its lane, the seed content
 // (SQL/markdown), and the target file path so the agent can write it into the
-// local working tree (dev reviews the git diff + commits) or call
-// /api/mcp/fix/pr. deep-link findings return a URL instead of file content.
+// local working tree, where the developer reviews the diff and opens the pull
+// request. ShipLock writes nothing. deep-link findings return a URL instead of file content.
 export async function GET(req: NextRequest) {
   const ctx = await authMcp(req);
   if ("error" in ctx) return ctx.error;

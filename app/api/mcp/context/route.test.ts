@@ -72,14 +72,15 @@ describe("GET /api/mcp/context", () => {
     // Critical and confirmed first (the evidence chain's order); the chain itself is checked below.
     const withoutChain = (f: Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "chain"));
     expect(body.openFindings.map(withoutChain)).toEqual([
-      // The id and fix kind feed open_fix_pull_request; the self-check is one harmless request for a preview app.
+      // The id and fix kind feed get_fix; the self-check is one harmless request for a preview app.
       { id: "agent:open", title: "Anyone can read an order by id", severity: "CRITICAL", route: "/api/orders/[id]",
         file: "app/api/orders/[id]/route.ts", consequence: "Anyone reads any order.", confirmed: true, fixKind: "pr",
         selfCheck: 'curl -i -X GET "$APP_URL/api/orders/00000000-0000-4000-8000-000000000000"' },
       { id: "agent:own", title: "Signed-in callers are not limited to their own rows", severity: "WARNING", route: "/api/orders",
         file: "app/api/orders/route.ts", consequence: "Any user reads every order.", confirmed: false, fixKind: "manual", selfCheck: null },
     ]);
-    expect(body.howToUse).toMatch(/open_fix_pull_request/);
+    expect(body.howToUse).toMatch(/call get_fix/);
+    expect(body.howToUse).not.toMatch(/open_fix_pull_request/);
     expect(body.notRead).toEqual(["12 files we did not read: not checked"]);
     expect(body.howToUse).toMatch(/not known to be safe/);
   });
