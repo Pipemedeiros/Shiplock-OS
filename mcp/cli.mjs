@@ -186,6 +186,22 @@ export async function repositoryStatus({ base, token, repository, fetch: fetchIm
   throw new Error(body.error || `ShipLock could not read the repository (${res.status}).`);
 }
 
+/** Select the repository git names (app/api/cli/repository). The server checks
+ * the account's GitHub installation can read it; if not, it returns the App
+ * install link, which must be on ShipLock's own address before it is opened. */
+export async function selectRepository({ base, token, repository, fetch: fetchImpl = fetch }) {
+  const res = await fetchImpl(`${trim(base)}/api/cli/repository`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ repository }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (res.status !== 200) throw new Error(body.error || `ShipLock could not select the repository (${res.status}).`);
+  if (body.state === "selected" && typeof body.repository === "string") return { state: "selected", repository: body.repository };
+  if (body.state === "install" && typeof body.url === "string" && body.url.startsWith(`${trim(base)}/`)) return { state: "install", url: body.url };
+  throw new Error("ShipLock sent an unexpected answer. Update with npx shiplock@latest init.");
+}
+
 export function openBrowser(url) {
   if (process.env.SHIPLOCK_NO_BROWSER) return;
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]]
@@ -207,7 +223,7 @@ async function signIn(base) {
 async function init(base) {
   const root = git(["rev-parse", "--show-toplevel"]);
   if (!root) throw new Error("Run shiplock init inside a git repository.");
-  const repository = githubRepository(git(["remote", "get-url", "origin"]) ?? "");
+  let repository = githubRepository(git(["remote", "get-url", "origin"]) ?? "");
   if (!repository) throw new Error("This repository has no GitHub remote named origin. ShipLock reads repositories through GitHub.");
   console.log(`${banner()}\n\n ${dim("Repository")} ${bold(repository)}\n`);
 
@@ -219,15 +235,22 @@ async function init(base) {
   } else console.log(ok("Signed in"));
 
   if (status.state === "not_selected") {
-    console.log(`\n${bronze("◆")} Connect ${repository}: install the ShipLock GitHub App on it and select it.`);
-    console.log(dim("Opening ShipLock in your browser. Waiting..."));
-    openBrowser(`${trim(base)}/onboarding`);
-    const deadline = Date.now() + 15 * 60 * 1000;
-    while (status.state === "not_selected" && Date.now() < deadline) {
-      await sleep(5000);
-      status = await repositoryStatus({ base, token, repository });
+    // The repository comes from git, never from a picker in the browser.
+    let chosen = await selectRepository({ base, token, repository });
+    if (chosen.state === "install") {
+      console.log(`\n${bronze("◆")} Install the ShipLock GitHub App on ${bold(repository)} (read only). Opening GitHub...`);
+      console.log(dim(`Browser didn't open? ${chosen.url}`));
+      openBrowser(chosen.url);
+      const deadline = Date.now() + 15 * 60 * 1000;
+      while (chosen.state === "install" && Date.now() < deadline) {
+        await sleep(5000);
+        chosen = await selectRepository({ base, token, repository });
+      }
+      if (chosen.state !== "selected") throw new Error(`The GitHub App cannot read ${repository} yet. Install it on this repository, then run shiplock init again.`);
     }
-    if (status.state !== "selected") throw new Error(`${repository} is not selected yet. Finish in the browser, then run shiplock init again.`);
+    repository = chosen.repository;
+    status = await repositoryStatus({ base, token, repository });
+    if (status.state !== "selected") throw new Error(`ShipLock could not read ${repository} yet. Run shiplock init again in a minute.`);
   }
   console.log(ok(`${repository} connected`));
 

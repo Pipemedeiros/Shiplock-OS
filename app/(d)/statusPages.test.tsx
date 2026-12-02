@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -27,9 +26,5 @@ describe("welcome and cancelled pages", () => {
     expect(html).toContain("mailto:support@shiplock.dev");
     expect(html).toContain('href="/dashboard"');
     expect(text(html)).not.toMatch(/[–—]/);
-  });
-
-  it("onboarding ends on the welcome page", () => {
-    expect(readFileSync("components/v3/OnboardingFlow.tsx", "utf8")).toMatch(/router\.push\("\/welcome"\)/);
   });
 });

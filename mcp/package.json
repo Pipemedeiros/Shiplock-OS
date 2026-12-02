@@ -1,6 +1,6 @@
 {
   "name": "shiplock",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "ShipLock in your terminal: sign in, add ShipLock to your repository's .mcp.json, and give your coding agent its security findings over MCP. ShipLock writes no code.",
   "license": "MIT",
   "homepage": "https://shiplock.dev",

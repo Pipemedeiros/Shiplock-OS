@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { githubRepository, mergeMcpConfig, readToken, saveToken, login, repositoryStatus } from "./cli.mjs";
+import { githubRepository, mergeMcpConfig, readToken, saveToken, login, repositoryStatus, selectRepository } from "./cli.mjs";
 
 const BASE = "https://shiplock.dev";
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -114,6 +114,26 @@ describe("repositoryStatus", () => {
     expect((await repositoryStatus({ base: BASE, token: "t", repository: "acme/app", fetch })).state).toBe("signed_out");
     expect(fetch.mock.calls[0][0]).toBe(`${BASE}/api/mcp/context?repository=acme%2Fapp`);
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer t");
+  });
+});
+
+describe("selectRepository", () => {
+  it("asks ShipLock to select the repository git names, and passes on GitHub's install link when needed", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(json(200, { state: "install", url: `${BASE}/api/deep/github/connect` }))
+      .mockResolvedValueOnce(json(200, { state: "selected", repository: "Acme/App" }))
+      .mockResolvedValueOnce(json(502, { error: "Could not reach GitHub. Try again in a moment." }));
+    expect(await selectRepository({ base: BASE, token: "t", repository: "acme/app", fetch })).toEqual({ state: "install", url: `${BASE}/api/deep/github/connect` });
+    expect(await selectRepository({ base: BASE, token: "t", repository: "acme/app", fetch })).toEqual({ state: "selected", repository: "Acme/App" });
+    await expect(selectRepository({ base: BASE, token: "t", repository: "acme/app", fetch })).rejects.toThrow(/reach GitHub/);
+    expect(fetch.mock.calls[0][0]).toBe(`${BASE}/api/cli/repository`);
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: "POST", headers: { Authorization: "Bearer t" } });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ repository: "acme/app" });
+  });
+
+  it("never opens an install link that is not on ShipLock's own address", async () => {
+    const fetch = vi.fn().mockResolvedValue(json(200, { state: "install", url: "https://evil.example/x" }));
+    await expect(selectRepository({ base: BASE, token: "t", repository: "acme/app", fetch })).rejects.toThrow(/unexpected/);
   });
 });
 

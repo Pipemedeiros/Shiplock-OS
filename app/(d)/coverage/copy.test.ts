@@ -187,7 +187,7 @@ describe("the owner's voice rules", () => {
   const SURFACES: [string, string][] = [
     ["landing", LANDING],
     ["coverage", COVERAGE],
-    ["onboarding", read("components/v3/OnboardingFlow.tsx")],
+    ["onboarding", read("components/v3/TerminalSetup.tsx")],
     ["stack", read("app/(d)/dashboard/stack/page.tsx")],
     ["pull requests", read("app/(d)/dashboard/prs/page.tsx")],
     ["overview", read("app/(d)/dashboard/page.tsx")],

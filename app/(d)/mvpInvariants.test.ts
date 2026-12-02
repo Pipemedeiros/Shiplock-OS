@@ -22,7 +22,7 @@ const read = (p: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 const LANDING = read("app/(d)/page.tsx");
-const ONBOARDING = read("components/v3/OnboardingFlow.tsx");
+const ONBOARDING = read("components/v3/TerminalSetup.tsx");
 const ACCESS = read("lib/access.ts");
 
 describe("the landing page while the MVP is open", () => {
@@ -73,9 +73,10 @@ describe("onboarding asks for one connection", () => {
     expect(ONBOARDING).not.toMatch(/postgres:\/\//);
   });
 
-  it("only sends the customer to GitHub", () => {
-    expect(ONBOARDING).toContain("/api/deep/github/connect");
+  it("is one terminal command; GitHub is the only connection the terminal asks for", () => {
+    expect(ONBOARDING).toContain("npx shiplock init");
     expect(ONBOARDING).not.toMatch(/api\/deep\/(supabase|postgres|vercel)/);
+    expect(read("app/api/cli/repository/route.ts")).toContain("/api/deep/github/connect");
   });
 
   it("states that we never push to the default branch", () => {
