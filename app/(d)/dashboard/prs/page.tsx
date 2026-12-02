@@ -4,58 +4,44 @@ import { getOpenFindings } from "@/lib/agent/dashboardData";
 import { getRecentPullRequestReviews } from "@/lib/agent/pullRequestReviews";
 import { Sev } from "@/components/v3/FindingParts";
 import { getAiActivity } from "@/lib/intelligence/activity";
-import { OpenedPullRequests } from "@/components/v3/OpenedPullRequests";
-import { getOpenedPullRequests } from "@/lib/fixes/openedPullRequests";
-import { getCiStatuses } from "@/lib/fixes/prCiStatus";
 import { Fold } from "@/components/v3/Fold";
 import { CheckedPullRequests } from "@/components/v3/CheckedPullRequests";
 
 /**
- * The pull requests ShipLock opened, waiting on a human.
+ * The customer's pull requests, as ShipLock's PR check read them.
  *
- * This is the page the product is for. Everything else — the audit, the graph,
- * the evidence ledger — exists so that this list is short, correct, and worth
- * the thirty seconds it takes to read one. A finding that never becomes a
- * reviewable change is a piece of homework we handed back.
- *
- * Two things are said plainly here rather than implied, because both are what
- * makes an autonomous tool safe to leave running:
- *   - Nothing is ever merged by us. The branch sits there until they merge it.
- *   - The authorization logic inside is not machine-authored. The pull request
- *     carries the finding, the evidence and a precise instruction; the decision
- *     about which column identifies a tenant stays with the person who knows.
+ * ShipLock writes no code (AGENTS.md, Felipe 2026-12-02): the customer's
+ * agent opens every fix, and this page shows the verdict ShipLock gave each
+ * pull request, plus the open findings their agent can take on next.
+ * Authorization changes stay the customer's call.
  */
 export const metadata = { title: "Pull requests" };
 
 export default async function PullRequests() {
   const { userId } = await requireDashboardSession();
-  const [findings, reviews, ai, opened] = await Promise.all([getOpenFindings(userId), getRecentPullRequestReviews(userId),
-    getAiActivity(userId), getOpenedPullRequests(userId)]);
-  const ci = await getCiStatuses(userId, opened.items);
+  const [findings, reviews, ai] = await Promise.all([getOpenFindings(userId), getRecentPullRequestReviews(userId),
+    getAiActivity(userId)]);
 
-  const eligible = findings.filter((f) => !f.fixPrUrl && f.fixKind === "pr");
-  const manual = findings.filter((f) => !f.fixPrUrl && f.fixKind !== "pr");
+  const eligible = findings.filter((f) => f.fixKind === "pr");
+  const manual = findings.filter((f) => f.fixKind !== "pr");
 
   return (
     <>
       <div className="v3-page-hd">
         <div>
           <h1>Pull requests</h1>
-          <p className="v3-small" style={{ marginTop: 6 }}>Checked automatically. Fixes open only when you click. ShipLock never merges.</p>
+          <p className="v3-small" style={{ marginTop: 6 }}>Checked automatically. Your agent writes the fixes. ShipLock never opens, merges or deploys a pull request.</p>
         </div>
       </div>
 
       <div className="v3-stack">
         <CheckedPullRequests reviews={reviews} ai={ai} />
 
-        {/* Every lane's clicked pull request, open or merged. */}
-        <OpenedPullRequests opened={opened} ci={ci} />
-
         {eligible.length > 0 ? (
-          <Fold title="Ready to fix" status={`${eligible.length} without a pull request`}>
+          <Fold title="Ready for your agent" status={`${eligible.length} mechanical fixes`}>
             <div>
               <p className="v3-small" style={{ marginBottom: 12 }}>
-                Open a fix from Issues. Nothing is opened without your click.
+                Hand each one to your agent from Issues; ShipLock checks the pull request it opens.
               </p>
               <div className="v3-list">
                 {eligible.map((f) => (
@@ -73,7 +59,7 @@ export default async function PullRequests() {
           <Fold title="Manual fixes" status={`${manual.length} need your decision`}>
             <div>
               <p className="v3-small" style={{ marginBottom: 12 }}>
-                Architecture decisions, not mechanical changes, so ShipLock does not write the patch.
+                Architecture decisions, not mechanical changes. The call is yours.
               </p>
               <div className="v3-list">
                 {manual.map((f) => (
